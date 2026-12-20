@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>교통사고 과실비율 AI 분석서 · 난폭·보복운전 체크</title>
+<meta name="description" content="사고 유형 선택과 수정요소 체크만으로 예상 과실비율을 1차 산정하고, 난폭운전·보복운전 해당 여부까지 간이 점검해 보는 무료 웹 도구입니다. 입력 내용은 서버로 전송되지 않고 내 브라우저 탭에만 보관됩니다.">
+<meta name="theme-color" content="#1e3a5f">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="교통사고 과실비율 AI 분석서">
+<meta property="og:title" content="교통사고 과실비율 AI 분석서 · 난폭·보복운전 체크">
+<meta property="og:description" content="사고 유형만 골라도 예상 과실비율이 바로 나오고, 난폭운전 9가지 위반·보복운전 정황까지 간이 체크. 교통사고감정사 배영근 상담 연결.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="교통사고 과실비율 AI 분석서 · 난폭·보복운전 체크">
+<meta name="twitter:description" content="사고 유형만 골라도 예상 과실비율이 바로 나오고, 난폭운전·보복운전 정황까지 간이 체크.">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;800&display=swap">
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --surface-2: #f8f9fb;
+    --text: #111827;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --navy: #1e3a5f;
+    --navy-soft: #eef3f9;
+    --accent: #d97706;
+    --accent-soft: #fef3c7;
+    --danger: #dc2626;
+    --ok: #059669;
+    --a-color: #2563eb;
+    --b-color: #e11d48;
+    --radius: 14px;
+    --shadow: 0 2px 10px rgba(17, 24, 39, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f141b;
+      --surface: #18202c;
+      --surface-2: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --border: #2d3748;
+      --navy: #60a5fa;
+      --navy-soft: rgba(59, 130, 246, 0.14);
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.15);
+      --danger: #f87171;
+      --ok: #34d399;
+      --a-color: #3b82f6;
+      --b-color: #f43f5e;
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+    word-break: keep-all;
+    line-height: 1.5;
+    padding: 16px 14px calc(28px + env(safe-area-inset-bottom));
+  }
+  .wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  @media (min-width: 780px) {
+    .wrap {
+      grid-template-columns: 1.05fr 0.95fr;
+      align-items: start;
+    }
+    .header-bar { grid-column: 1 / -1; }
+  }
+  .header-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-shadow: var(--shadow);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .badge-icon {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: var(--navy-soft); color: var(--navy);
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .case-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; font-weight: 600;
+    padding: 5px 9px; border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent);
+    white-space: nowrap;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .card + .card { margin-top: 14px; }
+  .sec-title {
+    display: flex; align-items: center; justify-content: space-between;
+    margin: 0 0 12px; font-size: 14px; font-weight: 700; color: var(--navy);
+  }
+  .sec-title span.step {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--muted); font-weight: 600;
+  }
+
+  label.field-label {
+    display: block; font-size: 12px; font-weight: 600;
+    color: var(--muted); margin: 10px 0 5px;
+  }
+  input[type="text"], input[type="datetime-local"], select, textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: inherit; font-size: 14px;
+    outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--navy); }
+  textarea { resize: vertical; min-height: 68px; }
+
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .input-with-btn { display: flex; gap: 6px; }
+  .input-with-btn input { flex: 1; min-width: 0; }
+
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-family: inherit; font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary {
+    background: var(--navy); color: #fff; border-color: transparent;
+  }
+  .btn-accent {
+    background: var(--accent); color: #fff; border-color: transparent;
+  }
+  .btn-ghost { background: transparent; }
+
+  .upload-box {
+    border: 1.5px dashed var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    text-align: center;
+    background: var(--surface-2);
+    cursor: pointer;
+  }
+  .upload-box input { display: none; }
+  .upload-box strong { display: block; font-size: 13px; margin-bottom: 3px; }
+  .upload-box small { color: var(--muted); font-size: 12px; }
+
+  .media-preview { margin-top: 10px; display: none; }
+  .media-preview.active { display: block; }
+  video, .snap-img {
+    width: 100%; max-height: 230px; border-radius: 10px;
+    background: #000; object-fit: contain; display: block;
+  }
+  .snap-row {
+    display: flex; gap: 8px; overflow-x: auto; margin-top: 8px; padding-bottom: 4px;
+  }
+  .snap-thumb {
+    width: 84px; height: 54px; border-radius: 8px; object-fit: cover;
+    border: 1px solid var(--border); flex-shrink: 0;
+  }
+
+  /* Ratio Display */
+  .ratio-panel {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .ratio-labels {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 8px;
+  }
+  .party-box { display: flex; flex-direction: column; }
+  .party-box.right { text-align: right; }
+  .party-name { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .party-pct {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 30px; font-weight: 800; line-height: 1.1;
+  }
+  .party-pct.a { color: var(--a-color); }
+  .party-pct.b { color: var(--b-color); }
+
+  .bar-track {
+    height: 12px; border-radius: 999px; overflow: hidden;
+    display: flex; background: var(--border);
+  }
+  .bar-a { background: var(--a-color); transition: width 0.25s ease; }
+  .bar-b { background: var(--b-color); transition: width 0.25s ease; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+  .chip {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    padding: 7px 10px;
+    border-radius: 999px;
+    font-size: 12px; font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+  }
+  .chip.on {
+    background: var(--navy-soft);
+    border-color: var(--navy);
+    color: var(--navy);
+    font-weight: 700;
+  }
+  .chip.warn.on {
+    background: #fef2f2;
+    border-color: #dc2626;
+    color: #b91c1c;
+    font-weight: 700;
+  }
+  .special-group-title {
+    font-size: 12.5px; font-weight: 700; color: var(--text);
+    margin: 12px 0 4px;
+  }
+  .special-sub {
+    font-size: 11.5px; color: var(--muted); margin: 0 0 6px;
+  }
+  .special-result-grid {
+    display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 12px;
+  }
+  .special-box {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    border-radius: 11px;
+    padding: 11px 12px;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .special-box.level-mid {
+    border-color: #d97706; background: #fffbeb;
+  }
+  .special-box.level-high {
+    border-color: #dc2626; background: #fef2f2;
+  }
+  .special-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    margin-bottom: 4px;
+  }
+  .special-badge {
+    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    background: var(--border); color: var(--text);
+  }
+  .special-badge.mid { background: #fde68a; color: #92400e; }
+  .special-badge.high { background: #fecaca; color: #991b1b; }
+  .special-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+  .basis-list {
+    margin: 10px 0 0; padding: 0 0 0 16px;
+    font-size: 12.5px; color: var(--muted);
+  }
+  .basis-list li + li { margin-top: 3px; }
+  .disclaimer {
+    margin-top: 10px; padding: 9px 11px;
+    border-radius: 9px;
+    background: var(--accent-soft);
+    font-size: 11.5px; color: var(--text);
+  }
+
+  .actions-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px;
+  }
+  .full-btn { grid-column: 1 / -1; }
+
+  .history-item {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface-2);
+    margin-top: 8px;
+  }
+  .history-meta { min-width: 0; }
+  .history-meta strong {
+    display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .history-meta small { font-size: 11.5px; color: var(--muted); }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    background: #111827; color: #fff; padding: 10px 16px; border-radius: 14px;
+    font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none;
+    transition: opacity 0.2s; z-index: 99;
+    max-width: calc(100vw - 28px); width: max-content;
+    text-align: center; line-height: 1.4; white-space: normal;
+  }
+  .footnote {
+    grid-column: 1 / -1;
+    font-size: 11.5px; color: var(--muted); text-align: center;
+    padding: 4px 6px 0; line-height: 1.55;
+  }
+  .toast.show { opacity: 0.95; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header-bar">
+    <div class="brand">
+      <div class="badge-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 3v18M5 7h14M6 7l-3 7h6l-3-7zM18 7l-3 7h6l-3-7zM8 21h8"/>
+        </svg>
+      </div>
+      <div>
+        <h1>교통사고 과실비율 AI 분석서</h1>
+        <p>블랙박스 등록 · 사고장소/주변건물 · 손보협회 기준 1차 산정</p>
+      </div>
+    </div>
+    <span class="case-pill" id="caseCode">CASE-NEW</span>
+  </div>
+
+  <!-- Left column: Video & Location -->
+  <div>
+    <div class="card">
+      <div class="sec-title">1. 블랙박스 영상 · 현장 사진 (A차량 / B차량) <span class="step">STEP 01</span></div>
+      <div style="display:grid; gap:10px;">
+        <div>
+          <label class="field-label" style="margin-top:0; color:var(--a-color);">A차량 (본인·의뢰인) 블랙박스</label>
+          <label class="upload-box" for="mediaInputA">
+            <input id="mediaInputA" type="file" accept="video/*,image/*" multiple>
+            <strong>A차량 블랙박스 영상·사진 올리기</strong>
+            <small>재생 중 충돌 순간 스냅샷 캡처 가능</small>
+          </label>
+          <div class="media-preview" id="mediaPreviewA">
+            <video id="videoPlayerA" controls playsinline style="display:none;"></video>
+            <img id="imagePreviewA" class="snap-img" style="display:none;" alt="A차량 현장 사진">
+            <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+              <button type="button" class="btn" id="snapBtnA" style="display:none;">📸 A차량 프레임 캡처</button>
+              <span id="fileNameTagA" style="font-size:12px; color:var(--muted); align-self:center;"></span>
+            </div>
+            <div class="snap-row" id="snapRowA"></div>
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label" style="margin-top:4px; color:var(--b-color);">B차량 (상대방) 블랙박스</label>
+          <label class="upload-box" for="mediaInputB">
+            <input id="mediaInputB" type="file" accept="video/*,image/*" multiple>
+            <strong>B차량 블랙박스 영상·사진 올리기</strong>
+            <small>상대방 차량·교차로 CCTV 영상도 등록 가능</small>
+          </label>
+          <div class="media-preview" id="mediaPreviewB">
+            <video id="videoPlayerB" controls playsinline style="display:none;"></video>
+            <img id="imagePreviewB" class="snap-img" style="display:none;" alt="B차량 현장 사진">
+            <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+              <button type="button" class="btn" id="snapBtnB" style="display:none;">📸 B차량 프레임 캡처</button>
+              <span id="fileNameTagB" style="font-size:12px; color:var(--muted); align-self:center;"></span>
+            </div>
+            <div class="snap-row" id="snapRowB"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">2. 의뢰인 정보 · 사고 장소 <span class="step">STEP 02</span></div>
+      <div class="row-2">
+        <div>
+          <label class="field-label" for="userNameInput">성함</label>
+          <input id="userNameInput" type="text" placeholder="예: 홍길동">
+        </div>
+        <div>
+          <label class="field-label" for="userPhoneInput">연락처</label>
+          <input id="userPhoneInput" type="text" inputmode="tel" placeholder="예: 010-1234-5678">
+        </div>
+      </div>
+      <label class="field-label" for="insurerSelect">가입 보험사</label>
+      <select id="insurerSelect">
+        <option value="">보험사 선택</option>
+        <option value="삼성화재">삼성화재</option>
+        <option value="현대해상">현대해상</option>
+        <option value="DB손해보험">DB손해보험</option>
+        <option value="KB손해보험">KB손해보험</option>
+        <option value="메리츠화재">메리츠화재</option>
+        <option value="한화손해보험">한화손해보험</option>
+        <option value="AXA손해보험">AXA손해보험</option>
+        <option value="캐롯손해보험">캐롯손해보험</option>
+        <option value="기타·직접확인">기타·직접확인</option>
+      </select>
+      <label class="field-label" for="addrInput">사고 장소 (주소·도로명)</label>
+      <div class="input-with-btn">
+        <input id="addrInput" type="text" placeholder="예: 대전 서구 둔산동 1352 앞 삼거리">
+        <button type="button" class="btn" id="gpsBtn">📍 현재 GPS</button>
+      </div>
+      <label class="field-label" for="landmarkInput">주변 건물 이름 (상호·랜드마크)</label>
+      <input id="landmarkInput" type="text" placeholder="예: 치킨캐슬, 보끄미, 세븐일레븐 앞">
+      <div class="row-2">
+        <div>
+          <label class="field-label" for="dtInput">사고 일시</label>
+          <input id="dtInput" type="datetime-local">
+        </div>
+        <div>
+          <label class="field-label" for="roadInput">도로·신호 환경</label>
+          <select id="roadInput">
+            <option value="신호등 있는 교차로">신호등 있는 교차로</option>
+            <option value="신호등 없는 교차로">신호등 없는 교차로</option>
+            <option value="편도 다차로 일반도로">편도 다차로 일반도로</option>
+            <option value="왕복 2차로 / 이면도로">왕복 2차로 / 이면도로</option>
+            <option value="고속도로·자동차전용도로">고속도로·자동차전용도로</option>
+            <option value="주차장·진출입로">주차장·진출입로</option>
+          </select>
+        </div>
+      </div>
+      <label class="field-label" for="memoInput">현장 특이사항 (신호, 시야 방해, 스키드마크 등)</label>
+      <textarea id="memoInput" placeholder="예: A차량 녹색 신호 직진 중 우측 골목에서 B차량 일시정지 없이 진입"></textarea>
+    </div>
+  </div>
+
+  <!-- Right column: Fault Calculator & Saved Cases -->
+  <div>
+    <div class="card">
+      <div class="sec-title">3. 사고 유형 · 예상 과실비율 <span class="step">STEP 03</span></div>
+
+      <label class="field-label" for="typeSelect">사고 유형 선택 (손보협회 과실비율 도표 기준)</label>
+      <select id="typeSelect"></select>
+
+      <label class="field-label">수정요소 (해당 항목 탭해서 가감 적용)</label>
+      <div class="chips" id="modChips"></div>
+
+      <div class="ratio-panel" style="margin-top:14px;">
+        <div class="ratio-labels">
+          <div class="party-box">
+            <span class="party-name" id="labelA">A차량 (본인·블박)</span>
+            <span class="party-pct a" id="pctA">40%</span>
+          </div>
+          <div class="party-box right">
+            <span class="party-name" id="labelB">B차량 (상대방)</span>
+            <span class="party-pct b" id="pctB">60%</span>
+          </div>
+        </div>
+        <div class="bar-track">
+          <div class="bar-a" id="barA" style="width:40%;"></div>
+          <div class="bar-b" id="barB" style="width:60%;"></div>
+        </div>
+        <ul class="basis-list" id="basisList"></ul>
+        <div class="disclaimer">
+          1차 추정치입니다. 신호 변경 찰나·가시거리·노면 흔적 등에 따라 도로교통사고감정사의 정밀 판독이 최종 우선합니다.
+        </div>
+      </div>
+
+      <div class="actions-row">
+        <button type="button" class="btn btn-primary" id="saveBtn">💾 사건 저장</button>
+        <button type="button" class="btn" id="copyBtn">📄 감정 요약 보기</button>
+        <button type="button" class="btn btn-accent full-btn" id="copySummaryBtn">📋 분석 요약 복사하기</button>
+        <a class="btn btn-primary full-btn" id="smsLink" href="sms:010-5248-7014" style="white-space:normal; text-align:center;">
+          💬 배영근 감정사에게 문자 상담하기
+        </a>
+      </div>
+      <div style="font-size:11.5px; color:var(--muted); margin-top:6px; line-height:1.5;">
+        문자 상담 버튼을 누르면 지금까지의 분석 요약이 문자 본문에 자동으로 들어갑니다. (PC에서는 문자 앱이 열리지 않을 수 있어요)
+      </div>
+      <div id="summaryBox" style="display:none; margin-top:10px;">
+        <div style="font-size:12px; color:var(--muted); margin-bottom:4px;">아래 내용을 길게 눌러 전체 복사하실 수 있어요.</div>
+        <pre id="summaryText" style="margin:0; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); font-family:inherit; font-size:12.5px; white-space:pre-wrap; user-select:text; -webkit-user-select:text;"></pre>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">4. 난폭운전 · 보복운전 해당 여부 분석 <span class="step">STEP 04</span></div>
+      <div class="special-group-title">A. 난폭운전 9가지 위반 행위 (도로교통법 제46조의3)</div>
+      <p class="special-sub">2가지 이상 연달아 했거나, 1가지라도 지속·반복해 위협·위험을 일으킨 경우 해당</p>
+      <div class="chips" id="recklessChips"></div>
+      <div class="chips" style="margin-top:6px;">
+        <button type="button" class="chip" id="recklessRepeatBtn">동일 행위를 지속·반복했음</button>
+      </div>
+
+      <div class="special-group-title">B. 보복운전 의심 정황 (형법 특수협박·폭행·손괴·상해)</div>
+      <p class="special-sub">불특정 다수가 아닌 특정 차량·운전자를 겨냥한 고의 위협·가해 행위 체크</p>
+      <div class="chips" id="retaliateChips"></div>
+
+      <div class="special-result-grid">
+        <div class="special-box" id="recklessResult"></div>
+        <div class="special-box" id="retaliateResult"></div>
+      </div>
+      <div class="disclaimer">
+        참고용 간이 판단입니다. 난폭운전·특수협박·특수폭행은 합의해도 공소가 막히지 않으며(비반의사불벌), 실제 성립 여부는 원본 블랙박스 영상과 수사기관 판단이 우선합니다.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">저장된 사건 기록 <span class="step" id="savedCount">0건 (비공개)</span></div>
+      <div id="historyList" style="font-size:13px; color:var(--muted);">아직 저장된 사건이 없습니다.</div>
+    </div>
+
+    <div class="card" style="border-color: var(--navy); background: var(--navy-soft);">
+      <div class="sec-title" style="margin-bottom:8px;">교통사고 유료상담 · 소송·손해사정</div>
+      <p style="margin:0 0 10px; font-size:13px; color:var(--text);">
+        1차 분석 결과를 바탕으로 교통사고분석서, 손해사정, 소송 의뢰가 필요하시면 아래로 직접 상담받으세요.
+      </p>
+      <div style="font-size:13.5px; font-weight:700; margin-bottom:10px;">
+        교통사고감정사 배영근 010-5248-7014
+      </div>
+      <a class="btn btn-primary" style="width:100%;" href="tel:010-5248-7014">📞 배영근 감정사에게 전화 상담하기</a>
+    </div>
+  </div>
+
+  <div class="footnote">
+    본 분석서는 손해보험협회 과실비율 도표 등을 참고한 1차 추정치로 법적 효력이 없으며, 실제 과실비율·형사 책임은 블랙박스 원본 영상과 수사·심사 기관의 판단이 우선합니다.<br>
+    입력하신 개인정보·사고 내용은 어떤 서버로도 전송되지 않고, 지금 보고 계신 브라우저 탭을 닫으면 바로 사라집니다. · 교통사고감정사 배영근 010-5248-7014
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const ACCIDENT_TYPES = [
+  // 교차로 · 신호
+  { group: '교차로 · 신호', id: 'cross_nosig', name: '신호등 없는 교차로 (직진 vs 직진 · 동일폭)', baseA: 40, baseB: 60, labelA: 'A차 (우측/선진입)', labelB: 'B차 (좌측/후진입)', note: '기본 40:60 (우측차·선진입 우선 기준)' },
+  { group: '교차로 · 신호', id: 'cross_wide_narrow', name: '신호등 없는 교차로 (대로 직진 vs 소로 직진)', baseA: 30, baseB: 70, labelA: 'A차 (대로 직진)', labelB: 'B차 (소로 직진)', note: '기본 30:70 (대로 차량 우선, 소로 차량 일시정지·서행)' },
+  { group: '교차로 · 신호', id: 'cross_left', name: '신호등 있는 교차로 (직진 vs 비보호/좌회전)', baseA: 30, baseB: 70, labelA: 'A차 (직진)', labelB: 'B차 (좌회전)', note: '기본 30:70 (직진차 우선, 좌회전차 주의의무)' },
+  { group: '교차로 · 신호', id: 'cross_sigviol', name: '신호등 있는 교차로 (정상 직진 vs 신호위반)', baseA: 0, baseB: 100, labelA: 'A차 (정상 직진)', labelB: 'B차 (신호위반)', note: '기본 0:100 (신호위반 차량 일방과실 원칙)' },
+  { group: '교차로 · 신호', id: 'cross_right', name: '신호등 있는 교차로 (교차 직진 vs 우회전 진입)', baseA: 20, baseB: 80, labelA: 'A차 (직진)', labelB: 'B차 (우회전)', note: '기본 20:80 (우회전 차량의 교차로 진입 주의의무)' },
+  { group: '교차로 · 신호', id: 'roundabout', name: '회전교차로 (회전 중 차량 vs 진입 차량)', baseA: 20, baseB: 80, labelA: 'A차 (회전 중)', labelB: 'B차 (진입)', note: '기본 20:80 (회전 중인 차량 우선 통행)' },
+  { group: '교차로 · 신호', id: 'cross_yellow', name: '교차로 황색신호 진입 (직진 vs 좌회전/직진)', baseA: 40, baseB: 60, labelA: 'A차 (선진입/황색)', labelB: 'B차 (후진입/신호변경)', note: '기본 40:60 (정지선 진입 시점·잔여 신호 확인 필수)' },
+
+  // 차로변경 · 주행 · 고속도로
+  { group: '차로변경 · 주행 · 고속도로', id: 'lane_change', name: '동일 방향 진로변경 (차선변경) 사고', baseA: 30, baseB: 70, labelA: 'A차 (직진 주행)', labelB: 'B차 (진로변경)', note: '기본 30:70 (차선변경 차량의 안전확인 의무)' },
+  { group: '차로변경 · 주행 · 고속도로', id: 'lane_both', name: '동시 차로변경 (양차량 진로변경)', baseA: 50, baseB: 50, labelA: 'A차 (진로변경)', labelB: 'B차 (진로변경)', note: '기본 50:50 (진입 순서·방향지시등 점등 여부로 가감)' },
+  { group: '차로변경 · 주행 · 고속도로', id: 'rear_end', name: '동일 차로 선행차 후방 추돌', baseA: 0, baseB: 100, labelA: 'A차 (선행차)', labelB: 'B차 (후행 추돌차)', note: '기본 0:100 (안전거리 미확보, 이유 없는 급정거 시 가감)' },
+  { group: '차로변경 · 주행 · 고속도로', id: 'merge_ramp', name: '고속도로·램프 합류부 충돌', baseA: 30, baseB: 70, labelA: 'A차 (본선 직진)', labelB: 'B차 (합류 진입)', note: '기본 30:70 (합류 차량의 본선 주행 차량 양보 의무)' },
+  { group: '차로변경 · 주행 · 고속도로', id: 'center_line', name: '중앙선 침범 대향차 정면·측면 충돌', baseA: 0, baseB: 100, labelA: 'A차 (정상 차로)', labelB: 'B차 (중앙선 침범)', note: '기본 0:100 (12대 중과실 중앙선 침범)' },
+  { group: '차로변경 · 주행 · 고속도로', id: 'overtake', name: '앞지르기(추월) 금지구역·추월 중 충돌', baseA: 20, baseB: 80, labelA: 'A차 (선행 직진)', labelB: 'B차 (추월 차량)', note: '기본 20:80 (추월 금지장소·안전 미확보 추월 시 가중)' },
+  { group: '차로변경 · 주행 · 고속도로', id: 'wrong_way', name: '일방통행 역주행 충돌', baseA: 0, baseB: 100, labelA: 'A차 (정상 진행)', labelB: 'B차 (역주행)', note: '기본 0:100 (역주행 차량 일방과실 원칙)' },
+  { group: '차로변경 · 주행 · 고속도로', id: 'door_open', name: '주·정차 차량 개문(문 열림) 사고', baseA: 20, baseB: 80, labelA: 'A차 (진행 차량)', labelB: 'B차 (개문 차량)', note: '기본 20:80 (개문 전 후방 안전확인 의무)' },
+  { group: '차로변경 · 주행 · 고속도로', id: 'falling_cargo', name: '고속도로·도로 앞차 낙하물 충돌', baseA: 30, baseB: 70, labelA: 'A차 (후행 차량)', labelB: 'B차 (적재물 낙하)', note: '기본 30:70 (회피 가능 여부·적재 불량 정도에 따라 0:100 가능)' },
+
+  // 유턴 · 주차장 · 후진
+  { group: '유턴 · 주차장 · 후진', id: 'uturn', name: '유턴 구역 유턴 차량 vs 정상 직진 차량', baseA: 20, baseB: 80, labelA: 'A차 (직진)', labelB: 'B차 (유턴)', note: '기본 20:80 (유턴 차량의 전방위 주시의무)' },
+  { group: '유턴 · 주차장 · 후진', id: 'illegal_uturn', name: '불법 유턴(중앙선·금지구간) vs 직진', baseA: 0, baseB: 100, labelA: 'A차 (정상 직진)', labelB: 'B차 (불법 유턴)', note: '기본 0:100 (신호·금지구역 위반 유턴)' },
+  { group: '유턴 · 주차장 · 후진', id: 'parking_exit', name: '주차장·이면도로 출차 vs 도로 직진', baseA: 20, baseB: 80, labelA: 'A차 (도로 직진)', labelB: 'B차 (출차/합류)', note: '기본 20:80 (노외 진입·출차 차량 서행 및 일시정지)' },
+  { group: '유턴 · 주차장 · 후진', id: 'parking_reverse', name: '주차장 통로 직진 vs 주차구획 출차·후진', baseA: 25, baseB: 75, labelA: 'A차 (통로 직진)', labelB: 'B차 (구획 출차/후진)', note: '기본 25:75 (후진 출차 차량의 후방 주시의무)' },
+  { group: '유턴 · 주차장 · 후진', id: 'reverse_both', name: '후진 vs 후진 충돌 (주차장·이면도로)', baseA: 50, baseB: 50, labelA: 'A차 (후진)', labelB: 'B차 (후진)', note: '기본 50:50 (후진 시작 시점·서행 여부로 가감)' },
+
+  // 보행자 · 이륜 · 자전거 · PM
+  { group: '보행자 · 이륜 · 자전거 · PM', id: 'crosswalk_green', name: '횡단보도 보행자 (보행신호 녹색)', baseA: 100, baseB: 0, labelA: 'A차 (가해 차량)', labelB: 'B (보행자)', note: '기본 100:0 (보행자 보호의무 위반)' },
+  { group: '보행자 · 이륜 · 자전거 · PM', id: 'crosswalk_red', name: '횡단보도 보행자 (보행신호 적색)', baseA: 30, baseB: 70, labelA: 'A차 (정상 직진)', labelB: 'B (적색 횡단 보행자)', note: '기본 30:70 (야간·어린이 여부로 가감)' },
+  { group: '보행자 · 이륜 · 자전거 · PM', id: 'jaywalk', name: '비횡단보도 무단횡단 보행자 사고', baseA: 70, baseB: 30, labelA: 'A차 (주행 차량)', labelB: 'B (무단횡단 보행자)', note: '기본 70:30 (야간·간선도로 시 보행자 과실 가중)' },
+  { group: '보행자 · 이륜 · 자전거 · PM', id: 'alley_ped', name: '이면도로(보차혼용) 보행자 사고', baseA: 80, baseB: 20, labelA: 'A차 (주행 차량)', labelB: 'B (보행자)', note: '기본 80:20 (보행자 우선도로·서행 의무 위반 시 90~100%)' },
+  { group: '보행자 · 이륜 · 자전거 · PM', id: 'car_bike', name: '차 vs 자전거 (도로 주행·횡단)', baseA: 80, baseB: 20, labelA: 'A차 (자동차)', labelB: 'B (자전거)', note: '기본 80:20 (자전거 신호위반·역주행 시 대폭 조정)' },
+  { group: '보행자 · 이륜 · 자전거 · PM', id: 'car_pm_moto', name: '차 vs 전동킥보드(PM)·이륜차 끼어들기', baseA: 40, baseB: 60, labelA: 'A차 (정상 직진)', labelB: 'B (PM/이륜차)', note: '기본 40:60 (불법 끼어들기·보도 진입·신호위반 시 0~20%)' },
+
+  // 난폭 · 보복운전 의심
+  { group: '난폭 · 보복운전 의심', id: 'retaliate_brake', name: '보복운전 고의 급제동 후방 추돌', baseA: 0, baseB: 100, labelA: 'A차 (피해 후행차)', labelB: 'B차 (고의 급제동)', note: '참고 0:100 (고의 급정거 입증 시 특수폭행·특수손괴 별도 검토)' },
+  { group: '난폭 · 보복운전 의심', id: 'retaliate_block', name: '보복운전 진로 막기·밀어붙이기 접촉', baseA: 0, baseB: 100, labelA: 'A차 (피해 차량)', labelB: 'B차 (위협/접촉 차량)', note: '참고 0:100 (특정인 위협 고의 시 특수협박·특수폭행 별도 검토)' },
+  { group: '난폭 · 보복운전 의심', id: 'reckless_cut', name: '난폭운전(칼치기·연쇄위반) 유발 충돌', baseA: 0, baseB: 100, labelA: 'A차 (정상 주행)', labelB: 'B차 (난폭운전)', note: '참고 0:100 (연쇄 위반·반복성 입증 시 도로교통법 제46조의3 형사처벌 검토)' }
+];
+
+const RECKLESS_ITEMS = [
+  { id: 'rk_signal', text: '신호·지시 위반' },
+  { id: 'rk_center', text: '중앙선 침범' },
+  { id: 'rk_speed', text: '속도 위반' },
+  { id: 'rk_uturn', text: '횡단·유턴·후진 금지 위반' },
+  { id: 'rk_dist', text: '안전거리 미확보' },
+  { id: 'rk_lane', text: '진로변경 위반 (칼치기)' },
+  { id: 'rk_brake', text: '급제동 금지 위반' },
+  { id: 'rk_overtake', text: '앞지르기 방해/방법 위반' },
+  { id: 'rk_noise', text: '정당한 사유 없는 소음 (경적 등)' }
+];
+
+const RETALIATE_ITEMS = [
+  { id: 'rt_target', text: '특정 차량·운전자를 겨냥한 의도 (시비 직후 등)' },
+  { id: 'rt_brake', text: '급제동으로 뒤차 진로를 의도적 차단' },
+  { id: 'rt_push', text: '차량으로 밀어붙이거나 고의 충돌' },
+  { id: 'rt_chase', text: '상향등·경적 반복하며 바짝 추격(위협)' },
+  { id: 'rt_stop', text: '차량 세워 하차·욕설·위협 행동' }
+];
+
+const MODIFIERS = [
+  { id: 'no_blinker', text: 'B 방향지시등 미점등 (B +10%)', deltaA: -10 },
+  { id: 'sudden_lane', text: 'B 급진로변경/급진입 (B +10%)', deltaA: -10 },
+  { id: 'a_early', text: 'A 명백한 선진입 (A -10%)', deltaA: -10 },
+  { id: 'a_speed', text: 'A 과속 20km/h↑ (A +10%)', deltaA: 10 },
+  { id: 'b_speed', text: 'B 과속 20km/h↑ (B +10%)', deltaA: -10 },
+  { id: 'night', text: '야간·악천후 시야불량 (A +5%)', deltaA: 5 },
+  { id: 'school_zone', text: '어린이·노인보호구역 (A +10%)', deltaA: 10 },
+  { id: 'sudden_stop', text: 'A 이유 없는 급정거 (A +20%)', deltaA: 20 },
+  { id: 'b_gross', text: 'B 중과실(신호·중앙선 등 +20%)', deltaA: -20 }
+];
+
+const state = {
+  typeId: ACCIDENT_TYPES[0].id,
+  mods: new Set(),
+  reckless: new Set(),
+  recklessRepeat: false,
+  retaliate: new Set(),
+  snapsA: [],
+  snapsB: [],
+  fileNameA: '',
+  fileNameB: ''
+};
+
+const el = id => document.getElementById(id);
+
+function showToast(msg) {
+  const t = el('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function initForm() {
+  const sel = el('typeSelect');
+  const groups = {};
+  ACCIDENT_TYPES.forEach(t => {
+    const gName = t.group || '기타';
+    if (!groups[gName]) {
+      const og = document.createElement('optgroup');
+      og.label = gName;
+      sel.appendChild(og);
+      groups[gName] = og;
+    }
+    const opt = document.createElement('option');
+    opt.value = t.id;
+    opt.textContent = t.name;
+    groups[gName].appendChild(opt);
+  });
+  sel.addEventListener('change', () => {
+    state.typeId = sel.value;
+    renderRatio();
+  });
+
+  const rkBox = el('recklessChips');
+  RECKLESS_ITEMS.forEach(item => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip warn';
+    b.textContent = item.text;
+    b.addEventListener('click', () => {
+      if (state.reckless.has(item.id)) state.reckless.delete(item.id);
+      else state.reckless.add(item.id);
+      b.classList.toggle('on', state.reckless.has(item.id));
+      renderSpecialAnalysis();
+    });
+    rkBox.appendChild(b);
+  });
+  el('recklessRepeatBtn').addEventListener('click', e => {
+    state.recklessRepeat = !state.recklessRepeat;
+    e.currentTarget.classList.toggle('warn', state.recklessRepeat);
+    e.currentTarget.classList.toggle('on', state.recklessRepeat);
+    renderSpecialAnalysis();
+  });
+
+  const rtBox = el('retaliateChips');
+  RETALIATE_ITEMS.forEach(item => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip warn';
+    b.textContent = item.text;
+    b.addEventListener('click', () => {
+      if (state.retaliate.has(item.id)) state.retaliate.delete(item.id);
+      else state.retaliate.add(item.id);
+      b.classList.toggle('on', state.retaliate.has(item.id));
+      renderSpecialAnalysis();
+    });
+    rtBox.appendChild(b);
+  });
+
+  const chips = el('modChips');
+  MODIFIERS.forEach(m => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.textContent = m.text;
+    b.addEventListener('click', () => {
+      if (state.mods.has(m.id)) state.mods.delete(m.id);
+      else state.mods.add(m.id);
+      b.classList.toggle('on', state.mods.has(m.id));
+      renderRatio();
+    });
+    chips.appendChild(b);
+  });
+
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  el('dtInput').value = now.toISOString().slice(0, 16);
+  el('caseCode').textContent = 'CASE-' + now.toISOString().slice(2, 10).replace(/-/g, '');
+  renderRatio();
+  renderSpecialAnalysis();
+  renderHistory();
+}
+
+function getSpecialAnalysis() {
+  const rkCount = state.reckless.size;
+  const rkNames = RECKLESS_ITEMS.filter(x => state.reckless.has(x.id)).map(x => x.text);
+  let rkLevel = 'none', rkLabel = '미해당', rkDesc = '선택된 난폭운전 위반 행위가 없습니다.';
+  let rkLaw = '도로교통법 제46조의3 · 제151조의2';
+  if (rkCount >= 2 || (rkCount >= 1 && state.recklessRepeat)) {
+    rkLevel = 'high';
+    rkLabel = '해당 가능성 높음';
+    rkDesc = rkCount >= 2
+      ? `9가지 위반 중 ${rkCount}가지가 선택되어 연쇄 위반 요건 충족 가능성이 높습니다. (1년 이하 징역 또는 500만 원 이하 벌금 · 입건 시 벌점 40점, 구속 시 취소)`
+      : '단일 위반 행위라도 지속·반복 여부가 체크되어 난폭운전 성립 검토 대상입니다. (1년 이하 징역 또는 500만 원 이하 벌금 · 입건 시 벌점 40점)';
+  } else if (rkCount === 1) {
+    rkLevel = 'mid';
+    rkLabel = '검토 필요';
+    rkDesc = '1회성 단일 위반만으로는 일반 과태료·범칙금 대상일 수 있습니다. 앞뒤 영상에서 연속·반복성과 공공 위험성이 있었는지 확인하세요.';
+  }
+
+  const hasTarget = state.retaliate.has('rt_target');
+  const rtActions = [...state.retaliate].filter(id => id !== 'rt_target').length;
+  const rtNames = RETALIATE_ITEMS.filter(x => state.retaliate.has(x.id)).map(x => x.text);
+  let rtLevel = 'none', rtLabel = '미해당', rtDesc = '선택된 보복운전 의심 정황이 없습니다.';
+  let rtLaw = '형법 제284조(특수협박) · 제261조(특수폭행) · 제369조(특수손괴)';
+  if ((hasTarget && rtActions >= 1) || rtActions >= 2) {
+    rtLevel = 'high';
+    rtLabel = '해당 가능성 높음';
+    rtDesc = '특정 차량을 겨냥한 위협·가해 정황이 복수로 확인됩니다. (특수협박 7년 이하 징역·1천만 원 이하 벌금 / 특수상해 1~10년 징역 · 입건 시 벌점 100점, 구속 시 취소)';
+  } else if (rtActions === 1 || hasTarget) {
+    rtLevel = 'mid';
+    rtLabel = '검토 필요';
+    rtDesc = '핵심 쟁점은 "특정인을 위협하려는 고의" 입증 여부입니다. 추격·가속·상향등·급제동의 시간 순서를 블랙박스 원본으로 정리하세요.';
+  }
+
+  return {
+    rk: { level: rkLevel, label: rkLabel, desc: rkDesc, law: rkLaw, names: rkNames, repeat: state.recklessRepeat },
+    rt: { level: rtLevel, label: rtLabel, desc: rtDesc, law: rtLaw, names: rtNames }
+  };
+}
+
+function renderSpecialAnalysis() {
+  const { rk, rt } = getSpecialAnalysis();
+  const rkEl = el('recklessResult');
+  rkEl.className = 'special-box' + (rk.level === 'high' ? ' level-high' : rk.level === 'mid' ? ' level-mid' : '');
+  rkEl.innerHTML = `
+    <div class="special-head">
+      <strong>난폭운전 판단</strong>
+      <span class="special-badge ${rk.level === 'high' ? 'high' : rk.level === 'mid' ? 'mid' : ''}">${rk.label}</span>
+    </div>
+    <div>${rk.desc}</div>
+    <div class="special-meta">근거: ${rk.law}</div>
+  `;
+
+  const rtEl = el('retaliateResult');
+  rtEl.className = 'special-box' + (rt.level === 'high' ? ' level-high' : rt.level === 'mid' ? ' level-mid' : '');
+  rtEl.innerHTML = `
+    <div class="special-head">
+      <strong>보복운전 판단</strong>
+      <span class="special-badge ${rt.level === 'high' ? 'high' : rt.level === 'mid' ? 'mid' : ''}">${rt.label}</span>
+    </div>
+    <div>${rt.desc}</div>
+    <div class="special-meta">근거: ${rt.law}</div>
+  `;
+}
+
+function calcRatio() {
+  const t = ACCIDENT_TYPES.find(x => x.id === state.typeId) || ACCIDENT_TYPES[0];
+  let a = t.baseA;
+  const reasons = [t.note];
+  MODIFIERS.forEach(m => {
+    if (state.mods.has(m.id)) {
+      a += m.deltaA;
+      reasons.push(m.text);
+    }
+  });
+  a = Math.max(0, Math.min(100, a));
+  const b = 100 - a;
+  return { t, a, b, reasons };
+}
+
+function renderRatio() {
+  const { t, a, b, reasons } = calcRatio();
+  el('labelA').textContent = t.labelA;
+  el('labelB').textContent = t.labelB;
+  el('pctA').textContent = a + '%';
+  el('pctB').textContent = b + '%';
+  el('barA').style.width = a + '%';
+  el('barB').style.width = b + '%';
+  el('basisList').innerHTML = reasons.map(r => `<li>${r}</li>`).join('');
+}
+
+function bindMediaUploader(side) {
+  const input = el('mediaInput' + side);
+  const preview = el('mediaPreview' + side);
+  const vid = el('videoPlayer' + side);
+  const img = el('imagePreview' + side);
+  const snapBtn = el('snapBtn' + side);
+  const tag = el('fileNameTag' + side);
+  const snapRow = el('snapRow' + side);
+  const snapsArr = side === 'A' ? state.snapsA : state.snapsB;
+
+  input.addEventListener('change', e => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const f = files[0];
+    if (side === 'A') state.fileNameA = f.name;
+    else state.fileNameB = f.name;
+    tag.textContent = `${f.name} (${(f.size / 1024 / 1024).toFixed(1)}MB)`;
+    preview.classList.add('active');
+
+    const url = URL.createObjectURL(f);
+    if (f.type.startsWith('video/')) {
+      vid.src = url;
+      vid.style.display = 'block';
+      img.style.display = 'none';
+      snapBtn.style.display = 'inline-flex';
+    } else {
+      img.src = url;
+      img.style.display = 'block';
+      vid.style.display = 'none';
+      snapBtn.style.display = 'none';
+    }
+  });
+
+  snapBtn.addEventListener('click', () => {
+    if (!vid.videoWidth) {
+      showToast('영상을 재생한 뒤 원하는 지점에서 눌러 주세요.');
+      return;
+    }
+    const c = document.createElement('canvas');
+    c.width = vid.videoWidth;
+    c.height = vid.videoHeight;
+    c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
+    const dataUrl = c.toDataURL('image/jpeg', 0.8);
+    snapsArr.push(dataUrl);
+    const thumb = document.createElement('img');
+    thumb.src = dataUrl;
+    thumb.className = 'snap-thumb';
+    snapRow.appendChild(thumb);
+    showToast(`${side}차량 스냅샷 ${snapsArr.length}장 저장됨`);
+  });
+}
+
+bindMediaUploader('A');
+bindMediaUploader('B');
+
+el('gpsBtn').addEventListener('click', () => {
+  if (!navigator.geolocation) {
+    showToast('이 기기에서는 GPS를 사용할 수 없습니다.');
+    return;
+  }
+  el('gpsBtn').textContent = '확인 중...';
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const lat = pos.coords.latitude.toFixed(5);
+      const lng = pos.coords.longitude.toFixed(5);
+      const cur = el('addrInput').value.trim();
+      el('addrInput').value = cur ? `${cur} (GPS ${lat}, ${lng})` : `GPS ${lat}, ${lng}`;
+      el('gpsBtn').textContent = '📍 현재 GPS';
+      showToast('현재 위치 좌표를 넣었어요.');
+    },
+    () => {
+      el('gpsBtn').textContent = '📍 현재 GPS';
+      showToast('위치 권한이 허용되지 않았습니다.');
+    },
+    { enableHighAccuracy: true, timeout: 8000 }
+  );
+});
+
+function buildSummaryText() {
+  const { t, a, b, reasons } = calcRatio();
+  const sp = getSpecialAnalysis();
+  return [
+    `[교통사고 과실비율 AI 분석서 요약]`,
+    `- 사건번호: ${el('caseCode').textContent}`,
+    `- 의뢰인: ${el('userNameInput').value.trim() || '(미입력)'} / ${el('userPhoneInput').value.trim() || '(연락처 미입력)'}`,
+    `- 가입보험사: ${el('insurerSelect').value || '(미선택)'}`,
+    `- 사고장소: ${el('addrInput').value.trim() || '(미입력)'}`,
+    `- 주변건물: ${el('landmarkInput').value.trim() || '(미입력)'}`,
+    `- 사고일시: ${el('dtInput').value.replace('T', ' ')}`,
+    `- 도로환경: ${el('roadInput').value}`,
+    `- 블박A(본인): ${state.fileNameA || '(미첨부)'} / 스냅샷 ${state.snapsA.length}장`,
+    `- 블박B(상대): ${state.fileNameB || '(미첨부)'} / 스냅샷 ${state.snapsB.length}장`,
+    `- 사고유형: ${t.name}`,
+    `- 예상과실: ${t.labelA} ${a}% : ${t.labelB} ${b}%`,
+    `- 적용근거: ${reasons.join(' / ')}`,
+    `- 난폭운전: ${sp.rk.label}${sp.rk.names.length ? ' (' + sp.rk.names.join(', ') + (sp.rk.repeat ? ', 지속·반복' : '') + ')' : ''}`,
+    `- 보복운전: ${sp.rt.label}${sp.rt.names.length ? ' (' + sp.rt.names.join(', ') + ')' : ''}`,
+    `- 현장메모: ${el('memoInput').value.trim() || '(없음)'}`
+  ].join('\n');
+}
+
+el('copyBtn').addEventListener('click', () => {
+  const box = el('summaryBox');
+  const isOpen = box.style.display === 'block';
+  if (isOpen) {
+    box.style.display = 'none';
+    return;
+  }
+  el('summaryText').textContent = buildSummaryText();
+  box.style.display = 'block';
+});
+
+function saveCurrentCase(silent) {
+  const { t, a, b, reasons } = calcRatio();
+  const sp = getSpecialAnalysis();
+  const id = 'case_' + Date.now();
+  const rec = {
+    id,
+    code: el('caseCode').textContent,
+    userName: el('userNameInput').value.trim(),
+    userPhone: el('userPhoneInput').value.trim(),
+    insurer: el('insurerSelect').value,
+    addr: el('addrInput').value.trim() || '장소 미입력',
+    landmark: el('landmarkInput').value.trim(),
+    dt: el('dtInput').value.replace('T', ' '),
+    road: el('roadInput').value,
+    fileNameA: state.fileNameA,
+    fileNameB: state.fileNameB,
+    typeName: t.name,
+    labelA: t.labelA,
+    labelB: t.labelB,
+    a, b,
+    reasons,
+    reckless: sp.rk.label,
+    retaliate: sp.rt.label,
+    memo: el('memoInput').value.trim(),
+    savedAt: new Date().toISOString()
+  };
+  sessionStorage.setItem(id, JSON.stringify(rec));
+  renderHistory();
+  if (!silent) showToast('현재 화면에만 비공개 저장되었어요!');
+}
+
+el('saveBtn').addEventListener('click', () => saveCurrentCase(false));
+
+/* ── 공개 웹용: 요약 복사 + 문자 상담 링크 ── */
+function copyToClipboard(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(text)
+      .then(() => true)
+      .catch(() => fallbackCopy(text));
+  }
+  return Promise.resolve(fallbackCopy(text));
+}
+
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.top = '0';
+  ta.style.left = '-9999px';
+  ta.style.fontSize = '16px';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch (e) {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+el('copySummaryBtn').addEventListener('click', () => {
+  const text = buildSummaryText();
+  el('summaryText').textContent = text;
+  copyToClipboard(text).then(ok => {
+    if (ok) {
+      showToast('📋 분석 요약을 복사했어요. 카카오톡·문자·메일에 붙여넣어 보내세요.');
+    } else {
+      el('summaryBox').style.display = 'block';
+      showToast('자동 복사가 안 되었어요. 아래 요약을 길게 눌러 복사해 주세요.');
+    }
+  });
+});
+
+const SMS_CONSULT_NUMBER = '010-5248-7014';
+const SMS_BODY_MAX = 1000;
+
+function buildSmsBody() {
+  const text = buildSummaryText();
+  if (text.length <= SMS_BODY_MAX) return text;
+  return text.slice(0, SMS_BODY_MAX).replace(/\s+$/, '') +
+    '\n…(내용이 길어 일부 생략 — 이어서 보내시려면 분석서 화면에서 「📋 분석 요약 복사하기」로 전체 내용을 붙여넣어 주세요)';
+}
+
+function isAppleMobile(ua) {
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  // iPadOS는 데스크톱 Safari UA를 쓰므로 터치 포인트로 구분
+  return /Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1;
+}
+
+el('smsLink').addEventListener('click', function (e) {
+  const ua = navigator.userAgent || '';
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || isAppleMobile(ua);
+  if (!isMobile) {
+    e.preventDefault();
+    showToast('휴대폰에서 누르면 문자 앱에 분석 요약이 자동으로 들어갑니다. PC에서는 「분석 요약 복사하기」를 이용해 주세요.');
+    return;
+  }
+  saveCurrentCase(true);
+  const body = encodeURIComponent(buildSmsBody());
+  const sep = isAppleMobile(ua) ? '&' : '?';
+  this.href = 'sms:' + SMS_CONSULT_NUMBER + sep + 'body=' + body;
+});
+
+function renderHistory() {
+  const keys = Object.keys(sessionStorage).filter(k => k.startsWith('case_')).sort().reverse();
+  el('savedCount').textContent = `${keys.length}건 (비공개)`;
+  const box = el('historyList');
+  if (!keys.length) {
+    box.textContent = '이 브라우저 탭에서만 임시 보관되며, 외부로 전송·공유되지 않습니다. (탭을 닫으면 사라집니다)';
+    return;
+  }
+  box.innerHTML = '';
+  keys.forEach(k => {
+    let item;
+    try { item = JSON.parse(sessionStorage.getItem(k)); } catch (e) { return; }
+    if (!item) return;
+    const row = document.createElement('div');
+    row.className = 'history-item';
+    const meta = document.createElement('div');
+    meta.className = 'history-meta';
+    const titleEl = document.createElement('strong');
+    const who = item.userName ? `[${item.userName}] ` : '';
+    titleEl.textContent = `${who}${item.addr} · ${item.a}:${item.b}`;
+    const subEl = document.createElement('small');
+    const ins = item.insurer ? ` · ${item.insurer}` : '';
+    subEl.textContent = `${item.typeName}${ins} (${item.dt})`;
+    meta.appendChild(titleEl);
+    meta.appendChild(subEl);
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-ghost';
+    delBtn.style.cssText = 'padding:5px 8px; font-size:12px;';
+    delBtn.textContent = '삭제';
+    delBtn.addEventListener('click', () => {
+      sessionStorage.removeItem(k);
+      renderHistory();
+      showToast('기록을 삭제했어요.');
+    });
+    row.appendChild(meta);
+    row.appendChild(delBtn);
+    box.appendChild(row);
+  });
+}
+
+initForm();
+</script>
+</body>
+</html>
