@@ -476,12 +476,6 @@
         <button type="button" class="btn btn-primary" id="saveBtn">💾 사건 저장</button>
         <button type="button" class="btn" id="copyBtn">📄 감정 요약 보기</button>
         <button type="button" class="btn btn-accent full-btn" id="copySummaryBtn">📋 분석 요약 복사하기</button>
-        <a class="btn btn-primary full-btn" id="smsLink" href="sms:010-5248-7014" style="white-space:normal; text-align:center;">
-          💬 배영근 감정사에게 문자 상담하기
-        </a>
-      </div>
-      <div style="font-size:11.5px; color:var(--muted); margin-top:6px; line-height:1.5;">
-        문자 상담 버튼을 누르면 지금까지의 분석 요약이 문자 본문에 자동으로 들어갑니다. (PC에서는 문자 앱이 열리지 않을 수 있어요)
       </div>
       <div id="summaryBox" style="display:none; margin-top:10px;">
         <div style="font-size:12px; color:var(--muted); margin-bottom:4px;">아래 내용을 길게 눌러 전체 복사하실 수 있어요.</div>
@@ -948,7 +942,7 @@ function saveCurrentCase(silent) {
 
 el('saveBtn').addEventListener('click', () => saveCurrentCase(false));
 
-/* ── 공개 웹용: 요약 복사 + 문자 상담 링크 ── */
+/* ── 공개 웹용: 요약 복사 ── */
 function copyToClipboard(text) {
   if (navigator.clipboard && window.isSecureContext) {
     return navigator.clipboard.writeText(text)
@@ -990,36 +984,6 @@ el('copySummaryBtn').addEventListener('click', () => {
       showToast('자동 복사가 안 되었어요. 아래 요약을 길게 눌러 복사해 주세요.');
     }
   });
-});
-
-const SMS_CONSULT_NUMBER = '010-5248-7014';
-const SMS_BODY_MAX = 1000;
-
-function buildSmsBody() {
-  const text = buildSummaryText();
-  if (text.length <= SMS_BODY_MAX) return text;
-  return text.slice(0, SMS_BODY_MAX).replace(/\s+$/, '') +
-    '\n…(내용이 길어 일부 생략 — 이어서 보내시려면 분석서 화면에서 「📋 분석 요약 복사하기」로 전체 내용을 붙여넣어 주세요)';
-}
-
-function isAppleMobile(ua) {
-  if (/iPhone|iPad|iPod/i.test(ua)) return true;
-  // iPadOS는 데스크톱 Safari UA를 쓰므로 터치 포인트로 구분
-  return /Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1;
-}
-
-el('smsLink').addEventListener('click', function (e) {
-  const ua = navigator.userAgent || '';
-  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || isAppleMobile(ua);
-  if (!isMobile) {
-    e.preventDefault();
-    showToast('휴대폰에서 누르면 문자 앱에 분석 요약이 자동으로 들어갑니다. PC에서는 「분석 요약 복사하기」를 이용해 주세요.');
-    return;
-  }
-  saveCurrentCase(true);
-  const body = encodeURIComponent(buildSmsBody());
-  const sep = isAppleMobile(ua) ? '&' : '?';
-  this.href = 'sms:' + SMS_CONSULT_NUMBER + sep + 'body=' + body;
 });
 
 function renderHistory() {
