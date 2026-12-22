@@ -36,6 +36,7 @@
 | 파일 | 역할 |
 |---|---|
 | `index.html` | 앱 본체 (HTML+CSS+JS 한 파일) |
+| `og-thumbnail.png` | 카카오톡·네이버·SNS 링크 공유용 썸네일 카드 (1200×630 Open Graph 이미지) |
 | `README.md` | 이 문서 |
 
 ## 수정 및 배포
