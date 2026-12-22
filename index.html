@@ -3,17 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>교통사고 과실비율 AI 분석서 · 난폭·보복운전 체크</title>
-<meta name="description" content="사고 유형 선택과 수정요소 체크만으로 예상 과실비율을 1차 산정하고, 난폭운전·보복운전 해당 여부까지 간이 점검해 보는 무료 웹 도구입니다. 입력 내용은 서버로 전송되지 않고 내 브라우저 탭에만 보관됩니다.">
+<title>교통사고 과실비율 AI 분석서 · 난폭·보복운전·보험사기 체크</title>
+<meta name="description" content="사고 유형 선택과 수정요소 체크만으로 예상 과실비율을 1차 산정하고, 난폭운전·보복운전 해당 여부와 보험사기 의심 정황·신고처까지 간이 점검해 보는 무료 웹 도구입니다. 입력 내용은 서버로 전송되지 않고 내 브라우저 탭에만 보관됩니다.">
 <meta name="theme-color" content="#1e3a5f">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:site_name" content="교통사고 과실비율 AI 분석서">
-<meta property="og:title" content="교통사고 과실비율 AI 분석서 · 난폭·보복운전 체크">
-<meta property="og:description" content="사고 유형만 골라도 예상 과실비율이 바로 나오고, 난폭운전 9가지 위반·보복운전 정황까지 간이 체크. 교통사고감정사 배영근 상담 연결.">
+<meta property="og:title" content="교통사고 과실비율 AI 분석서 · 난폭·보복운전·보험사기 체크">
+<meta property="og:description" content="사고 유형만 골라도 예상 과실비율이 바로 나오고, 난폭운전 9가지 위반·보복운전 정황·보험사기 의심 정황과 신고처까지 간이 체크. 교통사고감정사 배영근 상담 연결.">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="교통사고 과실비율 AI 분석서 · 난폭·보복운전 체크">
-<meta name="twitter:description" content="사고 유형만 골라도 예상 과실비율이 바로 나오고, 난폭운전·보복운전 정황까지 간이 체크.">
+<meta name="twitter:title" content="교통사고 과실비율 AI 분석서 · 난폭·보복운전·보험사기 체크">
+<meta name="twitter:description" content="사고 유형만 골라도 예상 과실비율이 바로 나오고, 난폭운전·보복운전·보험사기 의심 정황까지 간이 체크.">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -309,6 +309,82 @@
     display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .history-meta small { font-size: 11.5px; color: var(--muted); }
+
+  /* STEP 01: 버튼형 업로드 카드 */
+  .upload-btn {
+    position: relative;
+    display: flex; align-items: center; gap: 12px;
+    width: 100%; min-height: 58px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1.5px solid #1d4ed8;
+    background: #1d4ed8; color: #fff;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(29, 78, 216, 0.22);
+    transition: transform 0.08s ease, filter 0.15s ease;
+    user-select: none;
+  }
+  .upload-btn:active { transform: scale(0.985); }
+  .upload-btn input[type="file"] { display: none; }
+  .upload-btn.b-btn { border-color: #be123c; background: #be123c; box-shadow: 0 3px 10px rgba(190, 18, 60, 0.22); }
+  .upload-btn.photo-btn { border-color: #b45309; background: #b45309; box-shadow: 0 3px 10px rgba(180, 83, 9, 0.22); }
+  .upload-btn .up-ico { font-size: 26px; line-height: 1; flex-shrink: 0; }
+  .upload-btn .up-txt { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+  .upload-btn .up-title { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.3; }
+  .upload-btn .up-sub { font-size: 11.5px; font-weight: 500; opacity: 0.9; margin-top: 1px; }
+  .upload-btn .up-go {
+    margin-left: auto; flex-shrink: 0;
+    font-size: 12px; font-weight: 700;
+    padding: 6px 10px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+  }
+  .upload-help {
+    font-size: 11.5px; color: var(--muted);
+    margin: 6px 2px 0; line-height: 1.45;
+  }
+  .attach-status {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-top: 8px; padding: 9px 11px;
+    border: 1.5px solid #047857; border-radius: 11px;
+    background: rgba(16, 185, 129, 0.12);
+  }
+  .attach-line { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+  .attach-badge {
+    flex-shrink: 0;
+    font-size: 11px; font-weight: 800;
+    padding: 3px 8px; border-radius: 999px;
+    background: #047857; color: #fff;
+  }
+  .attach-name {
+    font-size: 12px; font-weight: 600; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .attach-actions { display: flex; gap: 5px; flex-shrink: 0; }
+  .btn-mini { padding: 6px 9px; font-size: 11.5px; border-radius: 8px; min-height: 34px; }
+  .btn-danger-soft { color: var(--danger); border-color: var(--danger); background: transparent; }
+  .photo-row {
+    display: flex; gap: 8px; overflow-x: auto;
+    margin-top: 8px; padding-bottom: 4px;
+  }
+  .photo-thumb {
+    width: 92px; height: 68px; border-radius: 8px; object-fit: cover;
+    border: 1px solid var(--border); flex-shrink: 0; background: var(--surface-2);
+  }
+  .report-pre {
+    margin: 0; padding: 10px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface-2);
+    font-family: inherit; font-size: 12.5px; line-height: 1.55;
+    white-space: pre-wrap; user-select: text; -webkit-user-select: text;
+  }
+  .dept-box {
+    border: 1px solid var(--border); background: var(--surface-2);
+    border-radius: 11px; padding: 11px 12px; font-size: 12.5px; line-height: 1.55;
+    margin-top: 10px;
+  }
+  .dept-box strong.dept-name { color: var(--navy); }
+  .dept-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .dept-links .btn { padding: 8px 10px; font-size: 12px; min-height: 38px; }
+  .note-small { font-size: 11.5px; color: var(--muted); }
   .toast {
     position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
     transform: translateX(-50%);
@@ -346,42 +422,95 @@
   <!-- Left column: Video & Location -->
   <div>
     <div class="card">
-      <div class="sec-title">1. 블랙박스 영상 · 현장 사진 (A차량 / B차량) <span class="step">STEP 01</span></div>
-      <div style="display:grid; gap:10px;">
+      <div class="sec-title">1. 블랙박스 영상 · 현장 사진 올리기 <span class="step">STEP 01</span></div>
+      <div style="display:grid; gap:12px;">
         <div>
-          <label class="field-label" style="margin-top:0; color:var(--a-color);">A차량 (본인·의뢰인) 블랙박스</label>
-          <label class="upload-box" for="mediaInputA">
+          <label class="field-label" style="margin-top:0; color:#1d4ed8;">A차량 (본인·기준 차량) 블랙박스</label>
+          <label class="upload-btn" for="mediaInputA" id="uploadBtnA">
+            <span class="up-ico">🎬</span>
+            <span class="up-txt">
+              <span class="up-title">A차량 블랙박스 영상 올리기</span>
+              <span class="up-sub">내 차량 · 버튼을 눌러 영상 파일 선택</span>
+            </span>
+            <span class="up-go">선택</span>
             <input id="mediaInputA" type="file" accept="video/*,image/*" multiple>
-            <strong>A차량 블랙박스 영상·사진 올리기</strong>
-            <small>재생 중 충돌 순간 스냅샷 캡처 가능</small>
           </label>
+          <div class="upload-help">MP4·MOV 영상(사진도 가능) · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
+          <div class="attach-status" id="attachStatusA" style="display:none;">
+            <div class="attach-line">
+              <span class="attach-badge">✔ 첨부 완료</span>
+              <span class="attach-name" id="fileNameTagA"></span>
+            </div>
+            <div class="attach-actions">
+              <label class="btn btn-mini" for="mediaInputA">변경</label>
+              <button type="button" class="btn btn-mini btn-danger-soft" id="removeBtnA">삭제</button>
+            </div>
+          </div>
           <div class="media-preview" id="mediaPreviewA">
             <video id="videoPlayerA" controls playsinline style="display:none;"></video>
             <img id="imagePreviewA" class="snap-img" style="display:none;" alt="A차량 현장 사진">
             <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
               <button type="button" class="btn" id="snapBtnA" style="display:none;">📸 A차량 프레임 캡처</button>
-              <span id="fileNameTagA" style="font-size:12px; color:var(--muted); align-self:center;"></span>
             </div>
             <div class="snap-row" id="snapRowA"></div>
           </div>
         </div>
 
         <div>
-          <label class="field-label" style="margin-top:4px; color:var(--b-color);">B차량 (상대방) 블랙박스</label>
-          <label class="upload-box" for="mediaInputB">
+          <label class="field-label" style="margin-top:4px; color:#be123c;">B차량 (상대방) 블랙박스</label>
+          <label class="upload-btn b-btn" for="mediaInputB" id="uploadBtnB">
+            <span class="up-ico">🎥</span>
+            <span class="up-txt">
+              <span class="up-title">B차량 블랙박스 영상 올리기</span>
+              <span class="up-sub">상대 차량 · 블랙박스·CCTV 영상 — 버튼을 눌러 선택</span>
+            </span>
+            <span class="up-go">선택</span>
             <input id="mediaInputB" type="file" accept="video/*,image/*" multiple>
-            <strong>B차량 블랙박스 영상·사진 올리기</strong>
-            <small>상대방 차량·교차로 CCTV 영상도 등록 가능</small>
           </label>
+          <div class="upload-help">MP4·MOV 영상(사진도 가능) · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
+          <div class="attach-status" id="attachStatusB" style="display:none;">
+            <div class="attach-line">
+              <span class="attach-badge">✔ 첨부 완료</span>
+              <span class="attach-name" id="fileNameTagB"></span>
+            </div>
+            <div class="attach-actions">
+              <label class="btn btn-mini" for="mediaInputB">변경</label>
+              <button type="button" class="btn btn-mini btn-danger-soft" id="removeBtnB">삭제</button>
+            </div>
+          </div>
           <div class="media-preview" id="mediaPreviewB">
             <video id="videoPlayerB" controls playsinline style="display:none;"></video>
             <img id="imagePreviewB" class="snap-img" style="display:none;" alt="B차량 현장 사진">
             <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
               <button type="button" class="btn" id="snapBtnB" style="display:none;">📸 B차량 프레임 캡처</button>
-              <span id="fileNameTagB" style="font-size:12px; color:var(--muted); align-self:center;"></span>
             </div>
             <div class="snap-row" id="snapRowB"></div>
           </div>
+        </div>
+
+        <div>
+          <label class="field-label" style="margin-top:2px; color:#b45309;">현장 · 파손 사진 (선택)</label>
+          <label class="upload-btn photo-btn" for="photoInput" id="uploadBtnP">
+            <span class="up-ico">📷</span>
+            <span class="up-txt">
+              <span class="up-title">현장·파손 사진 올리기</span>
+              <span class="up-sub">차량 파손·스키드마크·현장 전경 · 여러 장 선택 가능</span>
+            </span>
+            <span class="up-go">선택</span>
+            <input id="photoInput" type="file" accept="image/*" multiple>
+          </label>
+          <div class="upload-help">JPG·PNG·HEIC · 여러 장 선택 가능 · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
+          <div class="attach-status" id="attachStatusP" style="display:none;">
+            <div class="attach-line">
+              <span class="attach-badge">✔ 첨부 완료</span>
+              <span class="attach-name" id="photoNameTag"></span>
+            </div>
+            <div class="attach-actions">
+              <label class="btn btn-mini" for="photoInput">변경</label>
+              <button type="button" class="btn btn-mini btn-danger-soft" id="removePhotoBtn">삭제</button>
+            </div>
+          </div>
+          <div class="photo-row" id="photoPreviews"></div>
         </div>
       </div>
     </div>
@@ -500,8 +629,108 @@
         <div class="special-box" id="recklessResult"></div>
         <div class="special-box" id="retaliateResult"></div>
       </div>
+
+      <div class="dept-box">
+        <div><strong class="dept-name">신고·수사 부서 안내 (2026년 1월 경찰 조직개편 반영)</strong></div>
+        <div style="margin-top:6px;">
+          · <strong>관할 경찰서 <span style="color:var(--danger);">교통수사팀</span></strong> — 난폭운전·보복운전 접수·수사<br>
+          <span class="note-small">※ 2026년 1월 개편으로 기존 ‘교통조사팀’ → ‘교통수사팀’으로 명칭이 변경되고, 일선 경찰서 ‘교통범죄수사팀’은 폐지·통합되었습니다. 시·도경찰청은 ‘교통조사계’ → ‘교통수사계’로 개편.</span>
+        </div>
+        <div style="margin-top:6px;">
+          · 긴급 위험 시 <strong>112</strong> · 온라인 제보: 경찰민원24(범죄신고 → 교통수사) / 국민신문고 / 안전신문고(영상 첨부)<br>
+          <span class="note-small">※ 구 ‘스마트국민제보’는 2024년 안전신문고로 통합되었습니다.</span>
+        </div>
+        <div class="dept-links">
+          <a class="btn btn-primary" href="tel:112">📞 112 긴급 신고</a>
+          <a class="btn" href="https://minwon24.police.go.kr/epeople/crimDclr.do" target="_blank" rel="noopener">🌐 경찰민원24 범죄신고</a>
+          <a class="btn" href="https://www.epeople.go.kr" target="_blank" rel="noopener">🌐 국민신문고</a>
+          <a class="btn" href="https://www.safetyreport.go.kr" target="_blank" rel="noopener">🌐 안전신문고</a>
+        </div>
+      </div>
+
       <div class="disclaimer">
         참고용 간이 판단입니다. 난폭운전·특수협박·특수폭행은 합의해도 공소가 막히지 않으며(비반의사불벌), 실제 성립 여부는 원본 블랙박스 영상과 수사기관 판단이 우선합니다.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">5. 보험사기 의심 정황 분석 · 신고 <span class="step">STEP 05</span></div>
+
+      <div class="special-group-title">A. 보험사기 의심 정황 체크 (여러 개 선택 가능)</div>
+      <p class="special-sub">해당하는 정황을 모두 체크하세요. 1~2개는 ‘정황 주의’, 3개 이상은 ‘의심 높음 · 신고 검토 권장’으로 표시됩니다.</p>
+      <div class="chips" id="fraudChips"></div>
+
+      <div class="special-result-grid">
+        <div class="special-box" id="fraudResult"></div>
+      </div>
+
+      <div class="special-group-title">B. 신고 준비 — 상대 정보 · 증빙 · 메모</div>
+      <label class="field-label" for="fraudVehicleInput">의심 차량번호 / 상대 정보 (선택)</label>
+      <input id="fraudVehicleInput" type="text" placeholder="예: 12가 3456 / 상대 운전자·보험사 등">
+      <label class="field-label">보유 증빙 자료 (탭해서 체크)</label>
+      <div class="chips" id="fraudEvidenceChips"></div>
+      <label class="field-label" for="fraudMemoInput">의심 정황 메모</label>
+      <textarea id="fraudMemoInput" placeholder="예: 접촉이 경미한데 합의금·렌트비를 먼저 요구, 진단서상 장기 입원 치료 안내 등"></textarea>
+
+      <div class="actions-row">
+        <button type="button" class="btn btn-primary full-btn" id="fraudCopyBtn">📋 신고용 요약문 복사하기</button>
+      </div>
+      <div id="fraudReportBox" style="display:none; margin-top:10px;">
+        <div style="font-size:12px; color:var(--muted); margin-bottom:4px;">자동 복사가 되지 않으면 아래 내용을 길게 눌러 전체 복사해 주세요.</div>
+        <pre class="report-pre" id="fraudReportText"></pre>
+      </div>
+      <div class="disclaimer" style="margin-top:10px;">
+        입력한 내용은 이 화면(sessionStorage)에만 임시 보관되며 외부로 전송되지 않습니다. 위 요약문을 복사해 금융감독원 보험사기신고센터(1332) 또는 경찰에 제출하세요.
+      </div>
+
+      <div class="special-group-title">C. 관련 법령 — 「보험사기방지 특별법」</div>
+      <ul class="basis-list" style="color:var(--text);">
+        <li><strong>제2조(정의)</strong>: 보험사고의 발생·원인 또는 내용에 관하여 보험자를 기망하여 보험금을 청구하는 행위</li>
+        <li><strong>제8조(보험사기죄)</strong>: 10년 이하의 징역 또는 5천만 원 이하의 벌금 (징역형과 벌금형 병과 가능 · 보험사기 알선·유인·권유·광고도 처벌)</li>
+        <li><strong>제9조(상습범)</strong>: 상습으로 범한 경우 형의 2분의 1까지 가중</li>
+        <li><strong>제10조(미수범)</strong>: 제8조·제9조의 미수범도 처벌</li>
+        <li><strong>제11조(보험사기죄의 가중처벌)</strong>: 보험사기이득액 5억 원 이상 → 3년 이상 유기징역(5억~50억 원 미만) · 무기 또는 5년 이상 징역(50억 원 이상), 이득액 이하 벌금 병과 가능</li>
+      </ul>
+
+      <div class="special-group-title">D. 공식 신고처 바로가기</div>
+      <div class="special-result-grid">
+        <div class="special-box">
+          <div class="special-head"><strong>금융감독원 보험사기신고센터</strong><span class="special-badge mid">대표 접수</span></div>
+          <div>국번 없이 <strong>1332</strong> → <strong>4번</strong>(금융범죄) → <strong>4번</strong>(보험사기)</div>
+          <div class="dept-links">
+            <a class="btn btn-primary" href="tel:1332">📞 1332 전화</a>
+            <a class="btn" href="https://www.fss.or.kr/fss/main/contents.do?menuNo=200648" target="_blank" rel="noopener">🌐 온라인 신고 페이지</a>
+          </div>
+        </div>
+        <div class="special-box">
+          <div class="special-head"><strong>경찰 — 시·도경찰청 교통범죄수사팀</strong><span class="special-badge">교통사고 보험사기 전담</span></div>
+          <div>2026년 개편으로 일선 경찰서 교통범죄수사팀이 폐지되고 <strong>전국 시·도경찰청 교통범죄수사팀 25개 팀(교통사고 보험사기 전담팀)</strong>으로 수사가 일원화되었습니다. 초기·긴급 접수는 <strong>112</strong> 또는 관할 경찰서 <strong>교통수사팀</strong>을 거칠 수 있습니다.</div>
+          <div class="note-small" style="margin-top:4px;">※ 구 일선 경찰서 ‘교통범죄수사팀’은 2026년 개편으로 폐지 → 시·도경찰청 일원화</div>
+          <div class="dept-links">
+            <a class="btn btn-primary" href="tel:112">📞 112 전화</a>
+            <a class="btn" href="https://minwon24.police.go.kr/epeople/crimDclr.do" target="_blank" rel="noopener">🌐 경찰민원24 범죄신고</a>
+          </div>
+        </div>
+        <div class="special-box">
+          <div class="special-head"><strong>손해보험협회</strong><span class="special-badge">보험사기 신고</span></div>
+          <div>대표 신고전화 <strong>080-990-1919</strong></div>
+          <div class="dept-links">
+            <a class="btn btn-primary" href="tel:0809901919">📞 080-990-1919 전화</a>
+          </div>
+        </div>
+        <div class="special-box">
+          <div class="special-head"><strong>생명보험협회</strong><span class="special-badge">보험사기 신고</span></div>
+          <div>대표 전화 <strong>02-2262-6600</strong></div>
+          <div class="dept-links">
+            <a class="btn btn-primary" href="tel:0222626600">📞 02-2262-6600 전화</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="disclaimer" style="margin-top:10px;">
+        <strong>유의사항</strong><br>
+        ① 단순 보험금 미지급·삭감 분쟁은 보험사기 신고 대상이 아니며, 금융감독원 민원(1332)을 이용해야 합니다.<br>
+        ② 허위·무고성 신고는 법적 책임을 질 수 있으므로, 객관적인 영상·증빙을 확보한 뒤 전문가·수사기관에 의뢰하시기 바랍니다.
       </div>
     </div>
 
@@ -593,6 +822,23 @@ const RETALIATE_ITEMS = [
   { id: 'rt_stop', text: '차량 세워 하차·욕설·위협 행동' }
 ];
 
+const FRAUD_ITEMS = [
+  { id: 'fr_staged', text: '고의 사고 유발 (급정거·진로방해·충돌 유도 등)' },
+  { id: 'fr_collusion', text: '가해·피해자 간 사전 공모 의심' },
+  { id: 'fr_ghost', text: '피해자·동승자 끼워넣기 또는 허위 입원 의심' },
+  { id: 'fr_overclaim', text: '수리비·렌트비·진단서 과다·허위 청구 의심' },
+  { id: 'fr_fabricate', text: '사고 일시·장소 조작 또는 사고 후 보험 가입 의심' },
+  { id: 'fr_repeat', text: '동일 장소·차량·인물의 반복 사고 의심' }
+];
+
+const FRAUD_EVIDENCE = [
+  { id: 'ev_blackbox', text: '블랙박스 영상' },
+  { id: 'ev_photo', text: '현장 사진' },
+  { id: 'ev_medical', text: '진단서·견적서' },
+  { id: 'ev_witness', text: '목격자 연락처' },
+  { id: 'ev_etc', text: '보험사 안내문·문자 등' }
+];
+
 const MODIFIERS = [
   { id: 'no_blinker', text: 'B 방향지시등 미점등 (B +10%)', deltaA: -10 },
   { id: 'sudden_lane', text: 'B 급진로변경/급진입 (B +10%)', deltaA: -10 },
@@ -611,6 +857,9 @@ const state = {
   reckless: new Set(),
   recklessRepeat: false,
   retaliate: new Set(),
+  fraud: new Set(),
+  fraudEvidence: new Set(),
+  photos: [],
   snapsA: [],
   snapsB: [],
   fileNameA: '',
@@ -684,6 +933,43 @@ function initForm() {
     rtBox.appendChild(b);
   });
 
+  const frBox = el('fraudChips');
+  FRAUD_ITEMS.forEach(item => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip warn';
+    b.dataset.id = item.id;
+    b.textContent = item.text;
+    b.addEventListener('click', () => {
+      if (state.fraud.has(item.id)) state.fraud.delete(item.id);
+      else state.fraud.add(item.id);
+      b.classList.toggle('on', state.fraud.has(item.id));
+      renderFraudAnalysis();
+      saveFraudDraft();
+    });
+    frBox.appendChild(b);
+  });
+
+  const evBox = el('fraudEvidenceChips');
+  FRAUD_EVIDENCE.forEach(item => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.dataset.id = item.id;
+    b.textContent = item.text;
+    b.addEventListener('click', () => {
+      if (state.fraudEvidence.has(item.id)) state.fraudEvidence.delete(item.id);
+      else state.fraudEvidence.add(item.id);
+      b.classList.toggle('on', state.fraudEvidence.has(item.id));
+      saveFraudDraft();
+    });
+    evBox.appendChild(b);
+  });
+
+  ['fraudVehicleInput', 'fraudMemoInput'].forEach(id => {
+    el(id).addEventListener('input', saveFraudDraft);
+  });
+
   const chips = el('modChips');
   MODIFIERS.forEach(m => {
     const b = document.createElement('button');
@@ -705,6 +991,8 @@ function initForm() {
   el('caseCode').textContent = 'CASE-' + now.toISOString().slice(2, 10).replace(/-/g, '');
   renderRatio();
   renderSpecialAnalysis();
+  restoreFraudDraft();
+  renderFraudAnalysis();
   renderHistory();
 }
 
@@ -771,6 +1059,108 @@ function renderSpecialAnalysis() {
   `;
 }
 
+function getFraudAnalysis() {
+  const count = state.fraud.size;
+  const names = FRAUD_ITEMS.filter(x => state.fraud.has(x.id)).map(x => x.text);
+  const evidenceNames = FRAUD_EVIDENCE.filter(x => state.fraudEvidence.has(x.id)).map(x => x.text);
+  let level = 'none', label = '해당 없음';
+  let desc = '선택된 보험사기 의심 정황이 없습니다. 의심되는 부분이 있다면 위 체크리스트에서 골라 보세요.';
+  if (count >= 3) {
+    level = 'high';
+    label = '의심 높음 · 신고 검토 권장';
+    desc = `의심 정황 ${count}건이 확인됩니다. 영상·진단서·견적서 등 객관적 증빙을 먼저 보관한 뒤 금융감독원(1332 → 4번 → 4번) 또는 경찰에 신고를 검토하세요. (보험사기방지 특별법 제8조: 10년 이하 징역 또는 5천만 원 이하 벌금)`;
+  } else if (count >= 1) {
+    level = 'mid';
+    label = '정황 주의';
+    desc = `의심 정황 ${count}건이 선택되었습니다. 단독 정황만으로는 단정할 수 없으니 블랙박스 원본·진술·진단서 등 추가 자료를 확보하며 경과를 지켜보세요.`;
+  }
+  return { level, label, desc, names, evidenceNames, count, evidenceCount: state.fraudEvidence.size };
+}
+
+function renderFraudAnalysis() {
+  const fa = getFraudAnalysis();
+  const box = el('fraudResult');
+  box.className = 'special-box' + (fa.level === 'high' ? ' level-high' : fa.level === 'mid' ? ' level-mid' : '');
+  box.innerHTML = `
+    <div class="special-head">
+      <strong>보험사기 의심 판단</strong>
+      <span class="special-badge ${fa.level === 'high' ? 'high' : fa.level === 'mid' ? 'mid' : ''}">${fa.label}</span>
+    </div>
+    <div>${fa.desc}</div>
+    <div class="special-meta">근거: 보험사기방지 특별법 제2조·제8조 ~ 제11조 · 선택 정황 ${fa.count}건</div>
+  `;
+}
+
+function saveFraudDraft() {
+  try {
+    sessionStorage.setItem('draft_fraud', JSON.stringify({
+      fraud: [...state.fraud],
+      evidence: [...state.fraudEvidence],
+      vehicle: el('fraudVehicleInput').value,
+      memo: el('fraudMemoInput').value
+    }));
+  } catch (e) {}
+}
+
+function restoreFraudDraft() {
+  let d;
+  try { d = JSON.parse(sessionStorage.getItem('draft_fraud') || 'null'); } catch (e) { d = null; }
+  if (!d) return;
+  (d.fraud || []).forEach(id => { if (FRAUD_ITEMS.some(x => x.id === id)) state.fraud.add(id); });
+  (d.evidence || []).forEach(id => { if (FRAUD_EVIDENCE.some(x => x.id === id)) state.fraudEvidence.add(id); });
+  el('fraudVehicleInput').value = d.vehicle || '';
+  el('fraudMemoInput').value = d.memo || '';
+  document.querySelectorAll('#fraudChips .chip').forEach(b => b.classList.toggle('on', state.fraud.has(b.dataset.id)));
+  document.querySelectorAll('#fraudEvidenceChips .chip').forEach(b => b.classList.toggle('on', state.fraudEvidence.has(b.dataset.id)));
+}
+
+function buildFraudReportText() {
+  const { t, a, b } = calcRatio();
+  const fa = getFraudAnalysis();
+  const dt = el('dtInput').value.replace('T', ' ') || '(미입력)';
+  const addr = el('addrInput').value.trim();
+  const lm = el('landmarkInput').value.trim();
+  const vehicle = el('fraudVehicleInput').value.trim();
+  const fraudMemo = el('fraudMemoInput').value.trim();
+  const name = el('userNameInput').value.trim();
+  const phone = el('userPhoneInput').value.trim();
+  const memo = el('memoInput').value.trim();
+  return [
+    '[보험사기 의심 건 신고 정리]',
+    `- 사건번호: ${el('caseCode').textContent}`,
+    `- 사고 일시: ${dt}`,
+    `- 사고 장소: ${addr || '(미입력)'}${lm ? ' (' + lm + ')' : ''}`,
+    `- 도로·신호 환경: ${el('roadInput').value}`,
+    `- 의뢰인(A차량): ${name || '(미입력)'} / ${phone || '(연락처 미입력)'}`,
+    `- 상대방(B차량) 차량번호·정보: ${vehicle || '(미입력)'}`,
+    `- 가입 보험사: ${el('insurerSelect').value || '(미선택)'}`,
+    `- A차량 블랙박스: ${state.fileNameA || '(미첨부)'} · 스냅샷 ${state.snapsA.length}장`,
+    `- B차량 블랙박스: ${state.fileNameB || '(미첨부)'} · 스냅샷 ${state.snapsB.length}장`,
+    `- 현장·파손 사진: ${state.photos.length ? state.photos.length + '장 (' + state.photos.map(p => p.name).join(', ') + ')' : '(미첨부)'}`,
+    `- 1차 예상 과실: ${t.labelA} ${a}% : ${t.labelB} ${b}% (${t.name})`,
+    `- 보험사기 의심 정황: ${fa.label} (${fa.count}건)${fa.count ? ' — ' + fa.names.join(', ') : ''}`,
+    `- 보유 증빙: ${fa.evidenceNames.length ? fa.evidenceNames.join(', ') : '(체크 없음)'}`,
+    `- 의심 정황 메모: ${fraudMemo || '(없음)'}`,
+    `- 현장 특이사항: ${memo || '(없음)'}`,
+    '',
+    '위 내용은 보험사기 의심 신고 참고용 정리입니다. 신고 접수: 금융감독원 1332(4번→4번) · 손해보험협회 080-990-1919 · 생명보험협회 02-2262-6600 · 경찰 112'
+  ].join('\n');
+}
+
+el('fraudCopyBtn').addEventListener('click', () => {
+  const text = buildFraudReportText();
+  el('fraudReportText').textContent = text;
+  copyToClipboard(text).then(ok => {
+    if (ok) {
+      el('fraudReportBox').style.display = 'none';
+      showToast('📋 신고용 요약문을 복사했어요. 금감원·경찰 신고에 붙여넣으세요.');
+    } else {
+      el('fraudReportBox').style.display = 'block';
+      showToast('자동 복사가 안 되었어요. 아래 요약을 길게 눌러 복사해 주세요.');
+    }
+  });
+});
+
 function calcRatio() {
   const t = ACCIDENT_TYPES.find(x => x.id === state.typeId) || ACCIDENT_TYPES[0];
   let a = t.baseA;
@@ -805,7 +1195,11 @@ function bindMediaUploader(side) {
   const snapBtn = el('snapBtn' + side);
   const tag = el('fileNameTag' + side);
   const snapRow = el('snapRow' + side);
+  const uploadBtn = el('uploadBtn' + side);
+  const status = el('attachStatus' + side);
+  const removeBtn = el('removeBtn' + side);
   const snapsArr = side === 'A' ? state.snapsA : state.snapsB;
+  let currentUrl = '';
 
   input.addEventListener('change', e => {
     const files = Array.from(e.target.files || []);
@@ -813,21 +1207,46 @@ function bindMediaUploader(side) {
     const f = files[0];
     if (side === 'A') state.fileNameA = f.name;
     else state.fileNameB = f.name;
-    tag.textContent = `${f.name} (${(f.size / 1024 / 1024).toFixed(1)}MB)`;
+    tag.textContent = `${f.name} · ${(f.size / 1024 / 1024).toFixed(1)}MB`;
+    uploadBtn.style.display = 'none';
+    status.style.display = 'flex';
     preview.classList.add('active');
 
-    const url = URL.createObjectURL(f);
+    if (currentUrl) URL.revokeObjectURL(currentUrl);
+    currentUrl = URL.createObjectURL(f);
     if (f.type.startsWith('video/')) {
-      vid.src = url;
+      vid.src = currentUrl;
       vid.style.display = 'block';
       img.style.display = 'none';
+      img.removeAttribute('src');
       snapBtn.style.display = 'inline-flex';
     } else {
-      img.src = url;
+      img.src = currentUrl;
       img.style.display = 'block';
       vid.style.display = 'none';
+      vid.removeAttribute('src');
       snapBtn.style.display = 'none';
     }
+  });
+
+  removeBtn.addEventListener('click', () => {
+    if (side === 'A') state.fileNameA = '';
+    else state.fileNameB = '';
+    snapsArr.length = 0;
+    if (currentUrl) { URL.revokeObjectURL(currentUrl); currentUrl = ''; }
+    input.value = '';
+    vid.pause();
+    vid.removeAttribute('src');
+    vid.style.display = 'none';
+    img.removeAttribute('src');
+    img.style.display = 'none';
+    snapBtn.style.display = 'none';
+    snapRow.innerHTML = '';
+    tag.textContent = '';
+    preview.classList.remove('active');
+    status.style.display = 'none';
+    uploadBtn.style.display = 'flex';
+    showToast(`${side}차량 블랙박스 첨부를 삭제했어요.`);
   });
 
   snapBtn.addEventListener('click', () => {
@@ -851,6 +1270,48 @@ function bindMediaUploader(side) {
 
 bindMediaUploader('A');
 bindMediaUploader('B');
+
+function bindPhotoUploader() {
+  const input = el('photoInput');
+  const uploadBtn = el('uploadBtnP');
+  const status = el('attachStatusP');
+  const tag = el('photoNameTag');
+  const row = el('photoPreviews');
+
+  input.addEventListener('change', e => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    state.photos.forEach(p => URL.revokeObjectURL(p.url));
+    state.photos = files.map(f => ({ name: f.name, size: f.size, url: URL.createObjectURL(f) }));
+    const totalMB = state.photos.reduce((s, p) => s + p.size, 0) / 1024 / 1024;
+    tag.textContent = state.photos.length === 1
+      ? `${state.photos[0].name} · ${totalMB.toFixed(1)}MB`
+      : `${state.photos.length}장 · ${totalMB.toFixed(1)}MB (${state.photos[0].name} 외)`;
+    uploadBtn.style.display = 'none';
+    status.style.display = 'flex';
+    row.innerHTML = '';
+    state.photos.forEach(p => {
+      const im = document.createElement('img');
+      im.src = p.url;
+      im.className = 'photo-thumb';
+      im.alt = p.name;
+      row.appendChild(im);
+    });
+    showToast(`현장·파손 사진 ${state.photos.length}장을 첨부했어요.`);
+  });
+
+  el('removePhotoBtn').addEventListener('click', () => {
+    state.photos.forEach(p => URL.revokeObjectURL(p.url));
+    state.photos = [];
+    input.value = '';
+    tag.textContent = '';
+    row.innerHTML = '';
+    status.style.display = 'none';
+    uploadBtn.style.display = 'flex';
+    showToast('현장·파손 사진 첨부를 삭제했어요.');
+  });
+}
+bindPhotoUploader();
 
 el('gpsBtn').addEventListener('click', () => {
   if (!navigator.geolocation) {
@@ -878,6 +1339,7 @@ el('gpsBtn').addEventListener('click', () => {
 function buildSummaryText() {
   const { t, a, b, reasons } = calcRatio();
   const sp = getSpecialAnalysis();
+  const fa = getFraudAnalysis();
   return [
     `[교통사고 과실비율 AI 분석서 요약]`,
     `- 사건번호: ${el('caseCode').textContent}`,
@@ -889,11 +1351,13 @@ function buildSummaryText() {
     `- 도로환경: ${el('roadInput').value}`,
     `- 블박A(본인): ${state.fileNameA || '(미첨부)'} / 스냅샷 ${state.snapsA.length}장`,
     `- 블박B(상대): ${state.fileNameB || '(미첨부)'} / 스냅샷 ${state.snapsB.length}장`,
+    `- 현장·파손 사진: ${state.photos.length ? state.photos.length + '장 (' + state.photos.map(p => p.name).join(', ') + ')' : '(미첨부)'}`,
     `- 사고유형: ${t.name}`,
     `- 예상과실: ${t.labelA} ${a}% : ${t.labelB} ${b}%`,
     `- 적용근거: ${reasons.join(' / ')}`,
     `- 난폭운전: ${sp.rk.label}${sp.rk.names.length ? ' (' + sp.rk.names.join(', ') + (sp.rk.repeat ? ', 지속·반복' : '') + ')' : ''}`,
     `- 보복운전: ${sp.rt.label}${sp.rt.names.length ? ' (' + sp.rt.names.join(', ') + ')' : ''}`,
+    `- 보험사기 의심: ${fa.label}${fa.count ? ' (' + fa.count + '건: ' + fa.names.join(', ') + ')' : ''}`,
     `- 현장메모: ${el('memoInput').value.trim() || '(없음)'}`
   ].join('\n');
 }
@@ -912,6 +1376,7 @@ el('copyBtn').addEventListener('click', () => {
 function saveCurrentCase(silent) {
   const { t, a, b, reasons } = calcRatio();
   const sp = getSpecialAnalysis();
+  const fa = getFraudAnalysis();
   const id = 'case_' + Date.now();
   const rec = {
     id,
@@ -925,6 +1390,8 @@ function saveCurrentCase(silent) {
     road: el('roadInput').value,
     fileNameA: state.fileNameA,
     fileNameB: state.fileNameB,
+    photoCount: state.photos.length,
+    photoNames: state.photos.map(p => p.name),
     typeName: t.name,
     labelA: t.labelA,
     labelB: t.labelB,
@@ -932,6 +1399,13 @@ function saveCurrentCase(silent) {
     reasons,
     reckless: sp.rk.label,
     retaliate: sp.rt.label,
+    fraud: fa.label,
+    fraudLevel: fa.level,
+    fraudCount: fa.count,
+    fraudItems: fa.names,
+    fraudVehicle: el('fraudVehicleInput').value.trim(),
+    fraudEvidence: fa.evidenceNames,
+    fraudMemo: el('fraudMemoInput').value.trim(),
     memo: el('memoInput').value.trim(),
     savedAt: new Date().toISOString()
   };
@@ -943,36 +1417,6 @@ function saveCurrentCase(silent) {
 el('saveBtn').addEventListener('click', () => saveCurrentCase(false));
 
 /* ── 공개 웹용: 요약 복사 ── */
-function copyToClipboard(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    return navigator.clipboard.writeText(text)
-      .then(() => true)
-      .catch(() => fallbackCopy(text));
-  }
-  return Promise.resolve(fallbackCopy(text));
-}
-
-function fallbackCopy(text) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.position = 'fixed';
-  ta.style.top = '0';
-  ta.style.left = '-9999px';
-  ta.style.fontSize = '16px';
-  document.body.appendChild(ta);
-  ta.focus();
-  ta.select();
-  let ok = false;
-  try {
-    ok = document.execCommand('copy');
-  } catch (e) {
-    ok = false;
-  }
-  document.body.removeChild(ta);
-  return ok;
-}
-
 el('copySummaryBtn').addEventListener('click', () => {
   const text = buildSummaryText();
   el('summaryText').textContent = text;
@@ -1008,7 +1452,8 @@ function renderHistory() {
     titleEl.textContent = `${who}${item.addr} · ${item.a}:${item.b}`;
     const subEl = document.createElement('small');
     const ins = item.insurer ? ` · ${item.insurer}` : '';
-    subEl.textContent = `${item.typeName}${ins} (${item.dt})`;
+    const fr = item.fraudCount ? ` · 보험사기 의심 ${item.fraudCount}건` : '';
+    subEl.textContent = `${item.typeName}${ins} (${item.dt})${fr}`;
     meta.appendChild(titleEl);
     meta.appendChild(subEl);
     const delBtn = document.createElement('button');
