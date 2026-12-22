@@ -876,6 +876,11 @@ function showToast(msg) {
   t._timer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
+function fmtSize(bytes) {
+  if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + 'MB';
+  return Math.max(1, Math.round(bytes / 1024)) + 'KB';
+}
+
 function initForm() {
   const sel = el('typeSelect');
   const groups = {};
@@ -1207,7 +1212,7 @@ function bindMediaUploader(side) {
     const f = files[0];
     if (side === 'A') state.fileNameA = f.name;
     else state.fileNameB = f.name;
-    tag.textContent = `${f.name} · ${(f.size / 1024 / 1024).toFixed(1)}MB`;
+    tag.textContent = `${f.name} · ${fmtSize(f.size)}`;
     uploadBtn.style.display = 'none';
     status.style.display = 'flex';
     preview.classList.add('active');
@@ -1283,10 +1288,10 @@ function bindPhotoUploader() {
     if (!files.length) return;
     state.photos.forEach(p => URL.revokeObjectURL(p.url));
     state.photos = files.map(f => ({ name: f.name, size: f.size, url: URL.createObjectURL(f) }));
-    const totalMB = state.photos.reduce((s, p) => s + p.size, 0) / 1024 / 1024;
+    const totalBytes = state.photos.reduce((s, p) => s + p.size, 0);
     tag.textContent = state.photos.length === 1
-      ? `${state.photos[0].name} · ${totalMB.toFixed(1)}MB`
-      : `${state.photos.length}장 · ${totalMB.toFixed(1)}MB (${state.photos[0].name} 외)`;
+      ? `${state.photos[0].name} · ${fmtSize(totalBytes)}`
+      : `${state.photos.length}장 · ${fmtSize(totalBytes)} (${state.photos[0].name} 외)`;
     uploadBtn.style.display = 'none';
     status.style.display = 'flex';
     row.innerHTML = '';
