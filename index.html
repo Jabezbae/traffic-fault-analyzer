@@ -3,27 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>교통사고 과실비율 AI 분석서 · 난폭·보복운전·보험사기 체크</title>
-<meta name="description" content="블랙박스 영상·사진으로 1차 예상 과실비율 확인부터 난폭·보복운전, 보험사기 의심 신고처 안내까지. 기기 내 비공개 처리.">
+<title>피클 교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기</title>
+<meta name="description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 30유형 과실비율 계산, 상담 연결까지 한 번에">
 <meta name="theme-color" content="#1e3a5f">
 <link rel="canonical" href="https://jabezbae.github.io/traffic-fault-analyzer/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ko_KR">
-<meta property="og:site_name" content="교통사고 과실비율 AI 분석서">
-<meta property="og:title" content="교통사고 과실비율 AI 분석서 | 30가지 유형·난폭·보복·보험사기 신고">
-<meta property="og:description" content="블랙박스 영상·사진으로 1차 예상 과실비율 확인부터 난폭·보복운전, 보험사기 의심 신고처 안내까지. 기기 내 비공개 처리.">
+<meta property="og:site_name" content="피클 교통사고 과실비율 AI 분석서">
+<meta property="og:title" content="피클 교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기">
+<meta property="og:description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 30유형 과실비율 계산, 상담 연결까지 한 번에">
 <meta property="og:url" content="https://jabezbae.github.io/traffic-fault-analyzer/">
-<meta property="og:image" content="https://jabezbae.github.io/traffic-fault-analyzer/og-thumbnail.png">
-<meta property="og:image:secure_url" content="https://jabezbae.github.io/traffic-fault-analyzer/og-thumbnail.png">
+<meta property="og:image" content="https://jabezbae.github.io/traffic-fault-analyzer/og-thumbnail.png?v=7">
+<meta property="og:image:secure_url" content="https://jabezbae.github.io/traffic-fault-analyzer/og-thumbnail.png?v=7">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="교통사고 과실비율 AI 분석서 - 30가지 사고유형, 난폭·보복운전, 보험사기 의심 신고">
+<meta property="og:image:alt" content="피클 교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기 4탭 분석과 1200×630 썸네일">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="교통사고 과실비율 AI 분석서 | 30가지 유형·난폭·보복·보험사기 신고">
-<meta name="twitter:description" content="블랙박스 영상·사진으로 1차 예상 과실비율 확인부터 난폭·보복운전, 보험사기 의심 신고처 안내까지. 기기 내 비공개 처리.">
-<meta name="twitter:image" content="https://jabezbae.github.io/traffic-fault-analyzer/og-thumbnail.png">
-<meta name="twitter:image:alt" content="교통사고 과실비율 AI 분석서 - 30가지 사고유형, 난폭·보복운전, 보험사기 의심 신고">
+<meta name="twitter:title" content="피클 교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기">
+<meta name="twitter:description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 30유형 과실비율 계산, 상담 연결까지 한 번에">
+<meta name="twitter:image" content="https://jabezbae.github.io/traffic-fault-analyzer/og-thumbnail.png?v=7">
+<meta name="twitter:image:alt" content="피클 교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기 4탭 분석">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -72,25 +72,15 @@
     margin: 0;
     background: var(--bg);
     color: var(--text);
-    font-family: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
-    word-break: keep-all;
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
     line-height: 1.5;
     padding: 16px 14px calc(28px + env(safe-area-inset-bottom));
   }
   .wrap {
-    max-width: 960px;
+    max-width: 980px;
     margin: 0 auto;
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 14px;
   }
-  @media (min-width: 780px) {
-    .wrap {
-      grid-template-columns: 1.05fr 0.95fr;
-      align-items: start;
-    }
-    .header-bar { grid-column: 1 / -1; }
-  }
+  .stack { display: grid; gap: 14px; min-width: 0; }
   .header-bar {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -126,7 +116,6 @@
     box-shadow: var(--shadow);
     min-width: 0;
   }
-  .card + .card { margin-top: 14px; }
   .sec-title {
     display: flex; align-items: center; justify-content: space-between;
     margin: 0 0 12px; font-size: 14px; font-weight: 700; color: var(--navy);
@@ -161,7 +150,8 @@
     border: 1px solid var(--border);
     background: var(--surface-2);
     color: var(--text);
-    padding: 9px 12px;
+    padding: 10px 13px;
+    min-height: 44px;
     border-radius: 10px;
     font-family: inherit; font-size: 13px; font-weight: 600;
     cursor: pointer;
@@ -174,7 +164,7 @@
     background: var(--navy); color: #fff; border-color: transparent;
   }
   .btn-accent {
-    background: var(--accent); color: #fff; border-color: transparent;
+    background: #b45309; color: #fff; border-color: transparent;
   }
   .btn-ghost { background: transparent; }
 
@@ -237,11 +227,16 @@
     border: 1px solid var(--border);
     background: var(--surface-2);
     color: var(--text);
-    padding: 7px 10px;
+    padding: 8px 12px;
+    min-height: 42px;
     border-radius: 999px;
-    font-size: 12px; font-weight: 500;
+    font-family: inherit;
+    font-size: 12.5px; font-weight: 500;
+    line-height: 1.3;
     cursor: pointer;
     user-select: none;
+    display: inline-flex; align-items: center;
+    text-align: left;
   }
   .chip.on {
     background: var(--navy-soft);
@@ -398,18 +393,64 @@
   .toast {
     position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
     transform: translateX(-50%);
-    background: #111827; color: #fff; padding: 10px 16px; border-radius: 14px;
+    background: #111827; color: #fff; padding: 9px 15px; border-radius: 999px;
     font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none;
     transition: opacity 0.2s; z-index: 99;
-    max-width: calc(100vw - 28px); width: max-content;
-    text-align: center; line-height: 1.4; white-space: normal;
-  }
-  .footnote {
-    grid-column: 1 / -1;
-    font-size: 11.5px; color: var(--muted); text-align: center;
-    padding: 4px 6px 0; line-height: 1.55;
   }
   .toast.show { opacity: 0.95; }
+  /* ===== 4탭(교통사고 / 난폭운전 / 보복운전 / 보험사기) · 공통 카드 ===== */
+  [hidden] { display: none !important; }
+  .header-bar { margin-bottom: 10px; }
+  .upload-context { margin: -4px 0 10px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .summary-help { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+
+  .tabs {
+    position: sticky; top: 0; z-index: 30;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+    padding: 8px 0; margin: 0 0 12px;
+    background: var(--bg);
+  }
+  .tab {
+    min-height: 46px;
+    border: 1px solid var(--border); border-radius: 12px;
+    background: var(--surface); color: var(--muted);
+    font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+    padding: 6px 2px;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .tab.active { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .tab:active { transform: scale(0.98); }
+  @media (max-width: 359px) { .tab { font-size: 12.5px; } }
+
+  .slot { min-width: 0; }
+
+  .consult-card { border-color: var(--navy); background: var(--navy-soft); }
+  .consult-title { margin: 0 0 6px; font-size: 15px; font-weight: 800; color: var(--navy); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .consult-title span.step { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); font-weight: 600; }
+  .consult-name { margin: 0; font-size: 14px; font-weight: 800; color: var(--text); }
+  .btn-stack { display: grid; gap: 8px; margin-top: 10px; }
+  .btn-stack .btn { width: 100%; white-space: normal; text-align: center; }
+  .copy-email-btn.is-copied { border-color: var(--ok); color: var(--ok); background: var(--surface); }
+
+  #historyCard { margin-top: 14px; }
+
+  .foot {
+    margin-top: 18px; padding: 14px 4px 4px;
+    border-top: 1px solid var(--border);
+    font-size: 12.5px; color: var(--muted); line-height: 1.6;
+  }
+  .foot b { color: var(--text); }
+
+  @media (prefers-color-scheme: dark) {
+    .tab.active, .btn-primary { color: #0b1220; }
+    .btn-accent { color: #1f1300; }
+    .special-box.level-mid { background: rgba(245, 158, 11, 0.16); border-color: #f59e0b; }
+    .special-box.level-high { background: rgba(248, 113, 113, 0.16); border-color: #f87171; }
+    .special-badge.mid { background: #78350f; color: #fde68a; }
+    .special-badge.high { background: #7f1d1d; color: #fecaca; }
+    .chip.warn.on { background: rgba(220, 38, 38, 0.2); border-color: #f87171; color: #fecaca; }
+  }
+
 </style>
 </head>
 <body>
@@ -422,17 +463,27 @@
         </svg>
       </div>
       <div>
-        <h1>교통사고 과실비율 AI 분석서</h1>
-        <p>블랙박스 등록 · 사고장소/주변건물 · 손보협회 기준 1차 산정</p>
+        <h1>피클 교통사고 과실비율 AI 분석서</h1>
+        <p>블랙박스 등록 · 30유형 과실비율 · 난폭·보복·보험사기 4탭 진단</p>
       </div>
     </div>
     <span class="case-pill" id="caseCode">CASE-NEW</span>
   </div>
 
-  <!-- Left column: Video & Location -->
-  <div>
-    <div class="card">
+  <nav class="tabs" role="tablist" aria-label="진단 주제">
+    <button type="button" class="tab active" role="tab" id="tab-accident" aria-controls="panel-accident" aria-selected="true" data-tab="accident">교통사고</button>
+    <button type="button" class="tab" role="tab" id="tab-reckless" aria-controls="panel-reckless" aria-selected="false" data-tab="reckless">난폭운전</button>
+    <button type="button" class="tab" role="tab" id="tab-revenge" aria-controls="panel-revenge" aria-selected="false" data-tab="revenge">보복운전</button>
+    <button type="button" class="tab" role="tab" id="tab-fraud" aria-controls="panel-fraud" aria-selected="false" data-tab="fraud">보험사기</button>
+  </nav>
+
+  <!-- ===================== TAB 1: 교통사고 ===================== -->
+  <section id="panel-accident" class="panel" role="tabpanel" aria-labelledby="tab-accident">
+    <div class="stack">
+      <div class="slot" data-slot="upload">
+    <div class="card" id="uploadCard">
       <div class="sec-title">1. 블랙박스 영상 · 현장 사진 올리기 <span class="step">STEP 01</span></div>
+      <p class="upload-context" id="uploadContextText">교통사고 현장의 A·B차량 블랙박스와 현장·파손 사진을 올려 주세요.</p>
       <div style="display:grid; gap:12px;">
         <div>
           <label class="field-label" style="margin-top:0; color:#1d4ed8;">A차량 (본인·기준 차량) 블랙박스</label>
@@ -524,9 +575,11 @@
         </div>
       </div>
     </div>
+      </div>
 
-    <div class="card">
-      <div class="sec-title">2. 의뢰인 정보 · 사고 장소 <span class="step">STEP 02</span></div>
+      <div class="slot" data-slot="info">
+    <div class="card" id="infoCard">
+      <div class="sec-title">2. 의뢰인 정보 · 발생 장소 <span class="step">STEP 02</span></div>
       <div class="row-2">
         <div>
           <label class="field-label" for="userNameInput">성함</label>
@@ -534,7 +587,7 @@
         </div>
         <div>
           <label class="field-label" for="userPhoneInput">연락처</label>
-          <input id="userPhoneInput" type="text" inputmode="tel" placeholder="예: 010-1234-5678">
+          <input id="userPhoneInput" type="text" inputmode="tel" placeholder="예: 연락처 입력">
         </div>
       </div>
       <label class="field-label" for="insurerSelect">가입 보험사</label>
@@ -552,7 +605,7 @@
       </select>
       <label class="field-label" for="addrInput">사고 장소 (주소·도로명)</label>
       <div class="input-with-btn">
-        <input id="addrInput" type="text" placeholder="예: 대전 서구 둔산동 1352 앞 삼거리">
+        <input id="addrInput" type="text" placeholder="예: ○○시 ○○구 ○○로 123 앞 교차로">
         <button type="button" class="btn" id="gpsBtn">📍 현재 GPS</button>
       </div>
       <label class="field-label" for="landmarkInput">주변 건물 이름 (상호·랜드마크)</label>
@@ -577,11 +630,9 @@
       <label class="field-label" for="memoInput">현장 특이사항 (신호, 시야 방해, 스키드마크 등)</label>
       <textarea id="memoInput" placeholder="예: A차량 녹색 신호 직진 중 우측 골목에서 B차량 일시정지 없이 진입"></textarea>
     </div>
-  </div>
+      </div>
 
-  <!-- Right column: Fault Calculator & Saved Cases -->
-  <div>
-    <div class="card">
+    <div class="card" id="accidentAnalysisCard">
       <div class="sec-title">3. 사고 유형 · 예상 과실비율 <span class="step">STEP 03</span></div>
 
       <label class="field-label" for="typeSelect">사고 유형 선택 (손보협회 과실비율 도표 기준)</label>
@@ -611,34 +662,52 @@
         </div>
       </div>
 
-      <div class="actions-row">
-        <button type="button" class="btn btn-primary" id="saveBtn">💾 사건 저장</button>
-        <button type="button" class="btn" id="copyBtn">📄 감정 요약 보기</button>
-        <button type="button" class="btn btn-accent full-btn" id="copySummaryBtn">📋 분석 요약 복사하기</button>
-      </div>
-      <div id="summaryBox" style="display:none; margin-top:10px;">
-        <div style="font-size:12px; color:var(--muted); margin-bottom:4px;">아래 내용을 길게 눌러 전체 복사하실 수 있어요.</div>
-        <pre id="summaryText" style="margin:0; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); font-family:inherit; font-size:12.5px; white-space:pre-wrap; user-select:text; -webkit-user-select:text;"></pre>
-      </div>
+      <p class="summary-help">※ 난폭운전 · 보복운전 · 보험사기 의심 정황은 상단 탭에서 각각 따로 진단할 수 있습니다.</p>
     </div>
 
-    <div class="card">
-      <div class="sec-title">4. 난폭운전 · 보복운전 해당 여부 분석 <span class="step">STEP 04</span></div>
+      <div class="slot" data-slot="summary">
+        <div class="card" id="summaryCard">
+          <div class="sec-title">4. 진단 결과 요약 <span class="step" id="summaryTabTag">교통사고</span></div>
+          <p class="summary-help">지금까지 입력·체크한 내용을 한 번에 정리해 복사할 수 있습니다. 복사한 요약을 상담 시 그대로 보여 주세요.</p>
+          <div class="actions-row">
+            <button type="button" class="btn btn-primary" id="saveBtn">💾 사건 저장</button>
+            <button type="button" class="btn" id="copyBtn">📄 진단 요약 복사</button>
+          </div>
+          <div id="summaryBox" style="display:none; margin-top:10px;">
+            <div style="font-size:12px; color:var(--muted); margin-bottom:4px;">아래 내용을 길게 눌러 전체 복사하실 수도 있어요.</div>
+            <pre id="summaryText" style="margin:0; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); font-family:inherit; font-size:12.5px; white-space:pre-wrap; user-select:text; -webkit-user-select:text;"></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="card consult-card">
+        <div class="consult-title">교통사고 · 손해사정 · 소송 상담</div>
+        <p class="consult-name">교통사고감정사 배영근</p>
+        <div class="btn-stack">
+          <a class="btn btn-primary" href="tel:010-5248-7014">전화 상담 · 010-5248-7014</a>
+          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== TAB 2: 난폭운전 ===================== -->
+  <section id="panel-reckless" class="panel" role="tabpanel" aria-labelledby="tab-reckless" hidden>
+    <div class="stack">
+      <div class="slot" data-slot="upload"></div>
+      <div class="slot" data-slot="info"></div>
+
+      <div class="card" id="recklessAnalysisCard">
+        <div class="sec-title">3. 난폭운전 해당 여부 분석 <span class="step">STEP 03</span></div>
       <div class="special-group-title">A. 난폭운전 9가지 위반 행위 (도로교통법 제46조의3)</div>
       <p class="special-sub">2가지 이상 연달아 했거나, 1가지라도 지속·반복해 위협·위험을 일으킨 경우 해당</p>
       <div class="chips" id="recklessChips"></div>
       <div class="chips" style="margin-top:6px;">
         <button type="button" class="chip" id="recklessRepeatBtn">동일 행위를 지속·반복했음</button>
       </div>
-
-      <div class="special-group-title">B. 보복운전 의심 정황 (형법 특수협박·폭행·손괴·상해)</div>
-      <p class="special-sub">불특정 다수가 아닌 특정 차량·운전자를 겨냥한 고의 위협·가해 행위 체크</p>
-      <div class="chips" id="retaliateChips"></div>
-
-      <div class="special-result-grid">
-        <div class="special-box" id="recklessResult"></div>
-        <div class="special-box" id="retaliateResult"></div>
-      </div>
+        <div class="special-result-grid">
+          <div class="special-box" id="recklessResult"></div>
+        </div>
 
       <div class="dept-box">
         <div><strong class="dept-name">신고·수사 부서 안내 (2026년 1월 경찰 조직개편 반영)</strong></div>
@@ -658,13 +727,83 @@
         </div>
       </div>
 
-      <div class="disclaimer">
-        참고용 간이 판단입니다. 난폭운전·특수협박·특수폭행은 합의해도 공소가 막히지 않으며(비반의사불벌), 실제 성립 여부는 원본 블랙박스 영상과 수사기관 판단이 우선합니다.
+        <div class="disclaimer">
+          참고용 간이 판단입니다. 난폭운전은 합의해도 공소가 막히지 않으며(비반의사불벌), 실제 성립 여부는 원본 블랙박스 영상과 수사기관 판단이 우선합니다.
+        </div>
+      </div>
+
+      <div class="slot" data-slot="summary"></div>
+
+      <div class="card consult-card">
+        <div class="consult-title">교통사고 · 손해사정 · 소송 상담</div>
+        <p class="consult-name">교통사고감정사 배영근</p>
+        <div class="btn-stack">
+          <a class="btn btn-primary" href="tel:010-5248-7014">전화 상담 · 010-5248-7014</a>
+          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>
+        </div>
       </div>
     </div>
+  </section>
 
-    <div class="card">
-      <div class="sec-title">5. 보험사기 의심 정황 분석 · 신고 <span class="step">STEP 05</span></div>
+  <!-- ===================== TAB 3: 보복운전 ===================== -->
+  <section id="panel-revenge" class="panel" role="tabpanel" aria-labelledby="tab-revenge" hidden>
+    <div class="stack">
+      <div class="slot" data-slot="upload"></div>
+      <div class="slot" data-slot="info"></div>
+
+      <div class="card" id="revengeAnalysisCard">
+        <div class="sec-title">3. 보복운전 의심 정황 분석 <span class="step">STEP 03</span></div>
+      <div class="special-group-title">B. 보복운전 의심 정황 (형법 특수협박·폭행·손괴·상해)</div>
+      <p class="special-sub">불특정 다수가 아닌 특정 차량·운전자를 겨냥한 고의 위협·가해 행위 체크</p>
+      <div class="chips" id="retaliateChips"></div>
+        <div class="special-result-grid">
+          <div class="special-box" id="retaliateResult"></div>
+        </div>
+
+      <div class="dept-box">
+        <div><strong class="dept-name">신고·수사 부서 안내 (2026년 1월 경찰 조직개편 반영)</strong></div>
+        <div style="margin-top:6px;">
+          · <strong>관할 경찰서 <span style="color:var(--danger);">교통수사팀</span></strong> — 난폭운전·보복운전 접수·수사<br>
+          <span class="note-small">※ 2026년 1월 개편으로 기존 ‘교통조사팀’ → ‘교통수사팀’으로 명칭이 변경되고, 일선 경찰서 ‘교통범죄수사팀’은 폐지·통합되었습니다. 시·도경찰청은 ‘교통조사계’ → ‘교통수사계’로 개편.</span>
+        </div>
+        <div style="margin-top:6px;">
+          · 긴급 위험 시 <strong>112</strong> · 온라인 제보: 경찰민원24(범죄신고 → 교통수사) / 국민신문고 / 안전신문고(영상 첨부)<br>
+          <span class="note-small">※ 구 ‘스마트국민제보’는 2024년 안전신문고로 통합되었습니다.</span>
+        </div>
+        <div class="dept-links">
+          <a class="btn btn-primary" href="tel:112">📞 112 긴급 신고</a>
+          <a class="btn" href="https://minwon24.police.go.kr/epeople/crimDclr.do" target="_blank" rel="noopener">🌐 경찰민원24 범죄신고</a>
+          <a class="btn" href="https://www.epeople.go.kr" target="_blank" rel="noopener">🌐 국민신문고</a>
+          <a class="btn" href="https://www.safetyreport.go.kr" target="_blank" rel="noopener">🌐 안전신문고</a>
+        </div>
+      </div>
+
+        <div class="disclaimer">
+          참고용 간이 판단입니다. 특수협박·특수폭행은 합의해도 공소가 막히지 않으며(비반의사불벌), 실제 성립 여부는 원본 블랙박스 영상과 수사기관 판단이 우선합니다.
+        </div>
+      </div>
+
+      <div class="slot" data-slot="summary"></div>
+
+      <div class="card consult-card">
+        <div class="consult-title">교통사고 · 손해사정 · 소송 상담</div>
+        <p class="consult-name">교통사고감정사 배영근</p>
+        <div class="btn-stack">
+          <a class="btn btn-primary" href="tel:010-5248-7014">전화 상담 · 010-5248-7014</a>
+          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== TAB 4: 보험사기 ===================== -->
+  <section id="panel-fraud" class="panel" role="tabpanel" aria-labelledby="tab-fraud" hidden>
+    <div class="stack">
+      <div class="slot" data-slot="upload"></div>
+      <div class="slot" data-slot="info"></div>
+
+    <div class="card" id="fraudAnalysisCard">
+      <div class="sec-title">3. 보험사기 의심 정황 분석 · 신고 <span class="step">STEP 03</span></div>
 
       <div class="special-group-title">A. 보험사기 의심 정황 체크 (여러 개 선택 가능)</div>
       <p class="special-sub">해당하는 정황을 모두 체크하세요. 1~2개는 ‘정황 주의’, 3개 이상은 ‘의심 높음 · 신고 검토 권장’으로 표시됩니다.</p>
@@ -744,27 +883,29 @@
       </div>
     </div>
 
-    <div class="card">
-      <div class="sec-title">저장된 사건 기록 <span class="step" id="savedCount">0건 (비공개)</span></div>
-      <div id="historyList" style="font-size:13px; color:var(--muted);">아직 저장된 사건이 없습니다.</div>
-    </div>
+      <div class="slot" data-slot="summary"></div>
 
-    <div class="card" style="border-color: var(--navy); background: var(--navy-soft);">
-      <div class="sec-title" style="margin-bottom:8px;">교통사고 유료상담 · 소송·손해사정</div>
-      <p style="margin:0 0 10px; font-size:13px; color:var(--text);">
-        1차 분석 결과를 바탕으로 교통사고분석서, 손해사정, 소송 의뢰가 필요하시면 아래로 직접 상담받으세요.
-      </p>
-      <div style="font-size:13.5px; font-weight:700; margin-bottom:10px;">
-        교통사고감정사 배영근 010-5248-7014
+      <div class="card consult-card">
+        <div class="consult-title">교통사고 · 손해사정 · 소송 상담</div>
+        <p class="consult-name">교통사고감정사 배영근</p>
+        <div class="btn-stack">
+          <a class="btn btn-primary" href="tel:010-5248-7014">전화 상담 · 010-5248-7014</a>
+          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>
+        </div>
       </div>
-      <a class="btn btn-primary" style="width:100%;" href="tel:010-5248-7014">📞 배영근 감정사에게 전화 상담하기</a>
     </div>
+  </section>
+
+  <!-- ===================== 공통: 저장된 사건 기록 ===================== -->
+  <div class="card" id="historyCard">
+    <div class="sec-title">저장된 사건 기록 <span class="step" id="savedCount">0건 (비공개)</span></div>
+    <div id="historyList" style="font-size:13px; color:var(--muted);">아직 저장된 사건이 없습니다.</div>
   </div>
 
-  <div class="footnote">
-    본 분석서는 손해보험협회 과실비율 도표 등을 참고한 1차 추정치로 법적 효력이 없으며, 실제 과실비율·형사 책임은 블랙박스 원본 영상과 수사·심사 기관의 판단이 우선합니다.<br>
-    입력하신 개인정보·사고 내용은 어떤 서버로도 전송되지 않고, 지금 보고 계신 브라우저 탭을 닫으면 바로 사라집니다. · 교통사고감정사 배영근 010-5248-7014
-  </div>
+  <footer class="foot">
+    <b>참고용 안내</b> — 이 분석 결과는 참고용이며 법적·보험사 심사의 최종 판단을 대신하지 않습니다. 실제 과실비율과 처벌 여부는 수사기관·법원·보험사의 판단에 따라 달라질 수 있습니다.<br>
+    입력값과 체크 상태는 이 브라우저(기기)에만 저장되며 외부로 전송되지 않습니다. 저장된 사건 기록은 이 화면(sessionStorage)에만 임시 보관됩니다.
+  </footer>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -877,6 +1018,20 @@ const state = {
 };
 
 const el = id => document.getElementById(id);
+
+const TABS = ['accident', 'reckless', 'revenge', 'fraud'];
+const TAB_LABEL = { accident: '교통사고', reckless: '난폭운전', revenge: '보복운전', fraud: '보험사기' };
+const UPLOAD_HINT = {
+  accident: '교통사고 현장의 A·B차량 블랙박스와 현장·파손 사진을 올려 주세요.',
+  reckless: '난폭운전 장면 전후가 담긴 A·B차량 블랙박스와 현장·파손 사진을 올려 주세요.',
+  revenge: '보복운전 정황이 담긴 A·B차량 블랙박스와 현장·파손 사진을 올려 주세요.',
+  fraud: '보험사기 의심 정황이 담긴 A·B차량 블랙박스와 현장·파손 사진을 올려 주세요.'
+};
+const store = {
+  get: key => { try { return window.localStorage.getItem(key); } catch (e) { return null; } },
+  set: (key, value) => { try { window.localStorage.setItem(key, value); } catch (e) {} }
+};
+let currentTab = 'accident';
 
 function showToast(msg) {
   const t = el('toast');
@@ -1162,18 +1317,37 @@ function buildFraudReportText() {
   ].join('\n');
 }
 
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.top = '0';
+  ta.style.left = '-9999px';
+  ta.style.fontSize = '16px';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch (e) {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
+}
+
 el('fraudCopyBtn').addEventListener('click', () => {
   const text = buildFraudReportText();
   el('fraudReportText').textContent = text;
-  copyToClipboard(text).then(ok => {
-    if (ok) {
-      el('fraudReportBox').style.display = 'none';
-      showToast('📋 신고용 요약문을 복사했어요. 금감원·경찰 신고에 붙여넣으세요.');
-    } else {
-      el('fraudReportBox').style.display = 'block';
-      showToast('자동 복사가 안 되었어요. 아래 요약을 길게 눌러 복사해 주세요.');
-    }
-  });
+  el('fraudReportBox').style.display = 'block';
+  const ok = fallbackCopy(text);
+  if (ok) {
+    showToast('📋 신고용 요약문을 복사했어요. 아래 내용을 길게 눌러도 복사할 수 있어요.');
+  } else {
+    showToast('아래 신고용 요약문을 길게 눌러 전체 복사해 주세요.');
+  }
 });
 
 function calcRatio() {
@@ -1355,8 +1529,10 @@ function buildSummaryText() {
   const { t, a, b, reasons } = calcRatio();
   const sp = getSpecialAnalysis();
   const fa = getFraudAnalysis();
-  return [
-    `[교통사고 과실비율 AI 분석서 요약]`,
+  const tab = currentTab;
+  const tabLabel = TAB_LABEL[tab];
+  const lines = [
+    `[피클 교통사고 과실비율 AI 분석서 · ${tabLabel} 진단 요약]`,
     `- 사건번호: ${el('caseCode').textContent}`,
     `- 의뢰인: ${el('userNameInput').value.trim() || '(미입력)'} / ${el('userPhoneInput').value.trim() || '(연락처 미입력)'}`,
     `- 가입보험사: ${el('insurerSelect').value || '(미선택)'}`,
@@ -1367,14 +1543,41 @@ function buildSummaryText() {
     `- 블박A(본인): ${state.fileNameA || '(미첨부)'} / 스냅샷 ${state.snapsA.length}장`,
     `- 블박B(상대): ${state.fileNameB || '(미첨부)'} / 스냅샷 ${state.snapsB.length}장`,
     `- 현장·파손 사진: ${state.photos.length ? state.photos.length + '장 (' + state.photos.map(p => p.name).join(', ') + ')' : '(미첨부)'}`,
-    `- 사고유형: ${t.name}`,
-    `- 예상과실: ${t.labelA} ${a}% : ${t.labelB} ${b}%`,
-    `- 적용근거: ${reasons.join(' / ')}`,
-    `- 난폭운전: ${sp.rk.label}${sp.rk.names.length ? ' (' + sp.rk.names.join(', ') + (sp.rk.repeat ? ', 지속·반복' : '') + ')' : ''}`,
-    `- 보복운전: ${sp.rt.label}${sp.rt.names.length ? ' (' + sp.rt.names.join(', ') + ')' : ''}`,
-    `- 보험사기 의심: ${fa.label}${fa.count ? ' (' + fa.count + '건: ' + fa.names.join(', ') + ')' : ''}`,
-    `- 현장메모: ${el('memoInput').value.trim() || '(없음)'}`
-  ].join('\n');
+    `- 현장메모: ${el('memoInput').value.trim() || '(없음)'}`,
+    ''
+  ];
+  if (tab === 'accident') {
+    lines.push('[교통사고 과실비율]');
+    lines.push(`- 사고유형: ${t.name}`);
+    lines.push(`- 예상과실: ${t.labelA} ${a}% : ${t.labelB} ${b}%`);
+    lines.push(`- 적용근거: ${reasons.join(' / ')}`);
+  } else if (tab === 'reckless') {
+    lines.push('[난폭운전 판단]');
+    lines.push(`- 판단: ${sp.rk.label}`);
+    lines.push(`- 선택 행위: ${sp.rk.names.length ? sp.rk.names.join(', ') + (sp.rk.repeat ? ' (지속·반복)' : '') : '(선택 없음)'}`);
+    lines.push(`- 근거: ${sp.rk.law}`);
+  } else if (tab === 'revenge') {
+    lines.push('[보복운전 판단]');
+    lines.push(`- 판단: ${sp.rt.label}`);
+    lines.push(`- 선택 정황: ${sp.rt.names.length ? sp.rt.names.join(', ') : '(선택 없음)'}`);
+    lines.push(`- 근거: ${sp.rt.law}`);
+  } else if (tab === 'fraud') {
+    lines.push('[보험사기 의심 판단]');
+    lines.push(`- 판단: ${fa.label} (의심 정황 ${fa.count}건)`);
+    lines.push(`- 의심 정황: ${fa.names.length ? fa.names.join(', ') : '(선택 없음)'}`);
+    lines.push(`- 보유 증빙: ${fa.evidenceNames.length ? fa.evidenceNames.join(', ') : '(체크 없음)'}`);
+    lines.push(`- 의심 차량·상대 정보: ${el('fraudVehicleInput').value.trim() || '(미입력)'}`);
+    lines.push(`- 의심 정황 메모: ${el('fraudMemoInput').value.trim() || '(없음)'}`);
+  }
+  lines.push('');
+  lines.push('[다른 챕터 요약]');
+  if (tab !== 'accident') lines.push(`- 교통사고 예상과실: ${t.labelA} ${a}% : ${t.labelB} ${b}% (${t.name})`);
+  if (tab !== 'reckless') lines.push(`- 난폭운전: ${sp.rk.label}${sp.rk.names.length ? ' (' + sp.rk.names.join(', ') + (sp.rk.repeat ? ', 지속·반복' : '') + ')' : ''}`);
+  if (tab !== 'revenge') lines.push(`- 보복운전: ${sp.rt.label}${sp.rt.names.length ? ' (' + sp.rt.names.join(', ') + ')' : ''}`);
+  if (tab !== 'fraud') lines.push(`- 보험사기 의심: ${fa.label}${fa.count ? ' (' + fa.count + '건: ' + fa.names.join(', ') + ')' : ''}`);
+  lines.push('');
+  lines.push('교통사고 · 손해사정 · 소송 상담: 교통사고감정사 배영근 · 010-5248-7014 · jabezbae@naver.com');
+  return lines.join('\n');
 }
 
 el('copyBtn').addEventListener('click', () => {
@@ -1384,8 +1587,55 @@ el('copyBtn').addEventListener('click', () => {
     box.style.display = 'none';
     return;
   }
-  el('summaryText').textContent = buildSummaryText();
+  const text = buildSummaryText();
+  el('summaryText').textContent = text;
   box.style.display = 'block';
+  const ok = fallbackCopy(text);
+  if (ok) {
+    showToast('진단 요약을 복사했어요. 아래 내용을 길게 눌러도 복사할 수 있어요.');
+  } else {
+    showToast('아래 진단 요약을 길게 눌러 전체 복사해 주세요.');
+  }
+});
+
+const EMAIL_COPY_LABEL = '이메일 상담 · jabezbae@naver.com (복사)';
+const EMAIL_COPIED_LABEL = '이메일 주소 복사됨 · jabezbae@naver.com';
+const EMAIL_COPY_FAIL_LABEL = '복사 안 됨 · 아래 이메일을 길게 눌러 선택';
+
+function showEmailFallback(btn, email) {
+  let box = btn.parentNode.querySelector('.email-copy-fallback');
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'email-copy-fallback';
+    box.style.cssText = 'font-size:13px; padding:9px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); user-select:text; -webkit-user-select:text; word-break:break-all; text-align:center;';
+    btn.parentNode.appendChild(box);
+  }
+  box.textContent = email;
+}
+
+function copyEmailToClipboard(email, done) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(email).then(() => done(true)).catch(() => done(fallbackCopy(email)));
+  } else {
+    done(fallbackCopy(email));
+  }
+}
+
+document.querySelectorAll('.copy-email-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const email = btn.dataset.email || 'jabezbae@naver.com';
+    copyEmailToClipboard(email, ok => {
+      btn.classList.toggle('is-copied', ok);
+      btn.textContent = ok ? EMAIL_COPIED_LABEL : EMAIL_COPY_FAIL_LABEL;
+      if (!ok) showEmailFallback(btn, email);
+      showToast(ok ? '이메일 주소를 복사했어요. 메일 앱에 붙여넣어 주세요.' : '아래 이메일 주소를 길게 눌러 복사해 주세요.');
+      clearTimeout(btn._copyTimer);
+      btn._copyTimer = setTimeout(() => {
+        btn.classList.remove('is-copied');
+        btn.textContent = EMAIL_COPY_LABEL;
+      }, 2000);
+    });
+  });
 });
 
 function saveCurrentCase(silent) {
@@ -1396,6 +1646,8 @@ function saveCurrentCase(silent) {
   const rec = {
     id,
     code: el('caseCode').textContent,
+    tab: currentTab,
+    tabLabel: TAB_LABEL[currentTab],
     userName: el('userNameInput').value.trim(),
     userPhone: el('userPhoneInput').value.trim(),
     insurer: el('insurerSelect').value,
@@ -1431,56 +1683,12 @@ function saveCurrentCase(silent) {
 
 el('saveBtn').addEventListener('click', () => saveCurrentCase(false));
 
-/* ── 공개 웹용: 요약 복사 ── */
-function copyToClipboard(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    return navigator.clipboard.writeText(text)
-      .then(() => true)
-      .catch(() => fallbackCopy(text));
-  }
-  return Promise.resolve(fallbackCopy(text));
-}
-
-function fallbackCopy(text) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.position = 'fixed';
-  ta.style.top = '0';
-  ta.style.left = '-9999px';
-  ta.style.fontSize = '16px';
-  document.body.appendChild(ta);
-  ta.focus();
-  ta.select();
-  let ok = false;
-  try {
-    ok = document.execCommand('copy');
-  } catch (e) {
-    ok = false;
-  }
-  document.body.removeChild(ta);
-  return ok;
-}
-
-el('copySummaryBtn').addEventListener('click', () => {
-  const text = buildSummaryText();
-  el('summaryText').textContent = text;
-  copyToClipboard(text).then(ok => {
-    if (ok) {
-      showToast('📋 분석 요약을 복사했어요. 카카오톡·문자·메일에 붙여넣어 보내세요.');
-    } else {
-      el('summaryBox').style.display = 'block';
-      showToast('자동 복사가 안 되었어요. 아래 요약을 길게 눌러 복사해 주세요.');
-    }
-  });
-});
-
 function renderHistory() {
   const keys = Object.keys(sessionStorage).filter(k => k.startsWith('case_')).sort().reverse();
   el('savedCount').textContent = `${keys.length}건 (비공개)`;
   const box = el('historyList');
   if (!keys.length) {
-    box.textContent = '이 브라우저 탭에서만 임시 보관되며, 외부로 전송·공유되지 않습니다. (탭을 닫으면 사라집니다)';
+    box.textContent = '이 화면에서만 임시 보관되며 다른 사용자에게 공유되지 않습니다.';
     return;
   }
   box.innerHTML = '';
@@ -1493,12 +1701,16 @@ function renderHistory() {
     const meta = document.createElement('div');
     meta.className = 'history-meta';
     const titleEl = document.createElement('strong');
+    const tabLabel = item.tabLabel || '교통사고';
+    const tabTag = item.tabLabel ? `[${item.tabLabel}] ` : '';
+    const isAccident = !item.tab || item.tab === 'accident';
     const who = item.userName ? `[${item.userName}] ` : '';
-    titleEl.textContent = `${who}${item.addr} · ${item.a}:${item.b}`;
+    titleEl.textContent = `${tabTag}${who}${item.addr}${isAccident ? ` · ${item.a}:${item.b}` : ''}`;
     const subEl = document.createElement('small');
     const ins = item.insurer ? ` · ${item.insurer}` : '';
     const fr = item.fraudCount ? ` · 보험사기 의심 ${item.fraudCount}건` : '';
-    subEl.textContent = `${item.typeName}${ins} (${item.dt})${fr}`;
+    const subBase = isAccident ? item.typeName : `${tabLabel} 진단`;
+    subEl.textContent = `${subBase}${ins} (${item.dt})${fr}`;
     meta.appendChild(titleEl);
     meta.appendChild(subEl);
     const delBtn = document.createElement('button');
@@ -1517,7 +1729,49 @@ function renderHistory() {
   });
 }
 
+function switchTab(name) {
+  if (!TABS.includes(name)) name = 'accident';
+  currentTab = name;
+  document.querySelectorAll('.tabs .tab').forEach(btn => {
+    const on = btn.dataset.tab === name;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  TABS.forEach(t => {
+    const panel = el('panel-' + t);
+    if (panel) panel.hidden = (t !== name);
+  });
+  const panel = el('panel-' + name);
+  if (panel) {
+    [['[data-slot="upload"]', 'uploadCard'], ['[data-slot="info"]', 'infoCard'], ['[data-slot="summary"]', 'summaryCard']].forEach(pair => {
+      const slot = panel.querySelector(pair[0]);
+      const node = el(pair[1]);
+      if (slot && node && node.parentNode !== slot) slot.appendChild(node);
+    });
+  }
+  const tag = el('summaryTabTag');
+  if (tag) tag.textContent = TAB_LABEL[name];
+  const hint = el('uploadContextText');
+  if (hint) hint.textContent = UPLOAD_HINT[name];
+  renderRatio();
+  renderSpecialAnalysis();
+  renderFraudAnalysis();
+  const box = el('summaryBox');
+  if (box && box.style.display === 'block') el('summaryText').textContent = buildSummaryText();
+  store.set('tfa_tab', name);
+}
+
+function initTabs() {
+  document.querySelectorAll('.tabs .tab').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+  const savedTab = store.get('tfa_tab');
+  switchTab(TABS.includes(savedTab) ? savedTab : 'accident');
+}
+
 initForm();
+initTabs();
+
 </script>
 </body>
 </html>
