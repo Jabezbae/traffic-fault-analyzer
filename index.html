@@ -223,6 +223,18 @@
   .bar-b { background: var(--b-color); transition: width 0.25s ease; }
 
   .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+  .mod-groups { display: grid; gap: 10px; margin-top: 6px; }
+  .mod-group {
+    padding: 10px 11px; border-radius: 11px;
+    border: 1px solid var(--mod-border); background: var(--mod-bg);
+    min-width: 0;
+  }
+  .mod-group-head { font-size: 12px; font-weight: 800; color: var(--mod-color); margin-bottom: 2px; }
+  .mod-group .chips { margin-top: 6px; }
+  .mod-group.mod-a { --mod-color: #1d4ed8; --mod-bg: #eff6ff; --mod-border: #bfdbfe; }
+  .mod-group.mod-b { --mod-color: #be123c; --mod-bg: #fff1f2; --mod-border: #fecdd3; }
+  .mod-group.mod-c { --mod-color: #334155; --mod-bg: #f8fafc; --mod-border: #cbd5e1; }
+  .mod-sym-note { margin: 8px 0 0; font-size: 12px; line-height: 1.55; color: var(--muted); }
   .chip {
     border: 1px solid var(--border);
     background: var(--surface-2);
@@ -469,6 +481,9 @@
     .special-badge.mid { background: #78350f; color: #fde68a; }
     .special-badge.high { background: #7f1d1d; color: #fecaca; }
     .chip.warn.on { background: rgba(220, 38, 38, 0.2); border-color: #f87171; color: #fecaca; }
+    .mod-group.mod-a { --mod-color: #93c5fd; --mod-bg: rgba(59, 130, 246, 0.12); --mod-border: rgba(96, 165, 250, 0.40); }
+    .mod-group.mod-b { --mod-color: #fda4af; --mod-bg: rgba(244, 63, 94, 0.12); --mod-border: rgba(251, 113, 133, 0.40); }
+    .mod-group.mod-c { --mod-color: #cbd5e1; --mod-bg: rgba(148, 163, 184, 0.10); --mod-border: rgba(148, 163, 184, 0.35); }
     .ai-card { background: var(--surface); }
     .ai-summary { background: rgba(59, 130, 246, 0.10); border-color: var(--navy); }
     .ai-sec { background: var(--surface-2); }
@@ -918,8 +933,9 @@
       <label class="field-label" for="typeSelect">사고 유형 선택 (손보협회 과실비율 도표 기준)</label>
       <select id="typeSelect"></select>
 
-      <label class="field-label">수정요소 (해당 항목 탭해서 가감 적용)</label>
-      <div class="chips" id="modChips"></div>
+      <label class="field-label">수정요소 (A차량 · B차량 · 공통 환경별 선택)</label>
+      <div class="mod-groups" id="modChips"></div>
+      <p class="mod-sym-note">A차량과 B차량에 같은 기준(명백한 선진입 · 방향지시등 미점등 · 급진로변경/급진입 · 초근거리 끼어들기 · 과속 · 이유 없는 급정거 · 중과실)이 각각 따로 적용됩니다. 해당하는 차량의 항목만 골라 주세요.</p>
 
       <div class="ratio-panel" style="margin-top:14px;">
         <div class="ratio-labels">
@@ -1277,15 +1293,33 @@ const FRAUD_EVIDENCE = [
 ];
 
 const MODIFIERS = [
-  { id: 'no_blinker', text: 'B 방향지시등 미점등 (B +10%)', deltaA: -10 },
-  { id: 'sudden_lane', text: 'B 급진로변경/급진입 (B +10%)', deltaA: -10 },
-  { id: 'a_early', text: 'A 명백한 선진입 (A -10%)', deltaA: -10 },
-  { id: 'a_speed', text: 'A 과속 20km/h↑ (A +10%)', deltaA: 10 },
-  { id: 'b_speed', text: 'B 과속 20km/h↑ (B +10%)', deltaA: -10 },
-  { id: 'night', text: '야간·악천후 시야불량 (A +5%)', deltaA: 5 },
-  { id: 'school_zone', text: '어린이·노인보호구역 (A +10%)', deltaA: 10 },
-  { id: 'sudden_stop', text: 'A 이유 없는 급정거 (A +20%)', deltaA: 20 },
-  { id: 'b_gross', text: 'B 중과실(신호·중앙선 등 +20%)', deltaA: -20 }
+  // 🔵 A차량 (본인·기준 차량) — 7개
+  { id: 'a_early', group: 'A', text: 'A 명백한 선진입 (A -10%)', deltaA: -10 },
+  { id: 'a_no_blinker', group: 'A', text: 'A 방향지시등 미점등 (A +10%)', deltaA: 10 },
+  { id: 'a_sudden_lane', group: 'A', text: 'A 급진로변경/급진입 (A +10%)', deltaA: 10 },
+  { id: 'a_no_safe_gap', group: 'A', text: 'A 초근거리 끼어들기·안전거리 미확보 (A +10%)', deltaA: 10 },
+  { id: 'a_speed', group: 'A', text: 'A 과속 20km/h↑ (A +10%)', deltaA: 10 },
+  { id: 'a_sudden_stop', group: 'A', text: 'A 이유 없는 급정거 (A +20%)', deltaA: 20 },
+  { id: 'a_gross', group: 'A', text: 'A 중과실(신호·중앙선 등 +20%)', deltaA: 20 },
+  // 🔴 B차량 (상대방 차량) — 7개 (A차량과 동일한 7개 기준을 대칭 적용)
+  { id: 'b_early', group: 'B', text: 'B 명백한 선진입 (B -10%)', deltaA: 10 },
+  { id: 'b_no_blinker', group: 'B', text: 'B 방향지시등 미점등 (B +10%)', deltaA: -10 },
+  { id: 'b_sudden_lane', group: 'B', text: 'B 급진로변경/급진입 (B +10%)', deltaA: -10 },
+  { id: 'b_no_safe_gap', group: 'B', text: 'B 초근거리 끼어들기·안전거리 미확보 (B +10%)', deltaA: -10 },
+  { id: 'b_speed', group: 'B', text: 'B 과속 20km/h↑ (B +10%)', deltaA: -10 },
+  { id: 'b_sudden_stop', group: 'B', text: 'B 이유 없는 급정거 (B +20%)', deltaA: -20 },
+  { id: 'b_gross', group: 'B', text: 'B 중과실(신호·중앙선 등 +20%)', deltaA: -20 },
+  // ⚪ 공통 · 도로/사고 환경 — 4개
+  { id: 'night', group: 'C', text: '야간·악천후 시야불량 (A +5%)', deltaA: 5 },
+  { id: 'school_zone', group: 'C', text: '어린이·노인보호구역 (A +10%)', deltaA: 10 },
+  { id: 'icy_road', group: 'C', text: '눈길·빙판 노면 서행 의무 (A +5%)', deltaA: 5 },
+  { id: 'non_contact', group: 'C', text: '비접촉 사고(인과관계·회피 검토, A +10%)', deltaA: 10 }
+];
+
+const MOD_GROUPS = [
+  { key: 'A', cls: 'mod-a', label: '🔵 A차량 가감 요소 (본인·기준 차량)' },
+  { key: 'B', cls: 'mod-b', label: '🔴 B차량 가감 요소 (상대방 차량)' },
+  { key: 'C', cls: 'mod-c', label: '⚪ 공통 · 도로/사고 환경 요소' }
 ];
 
 const state = {
@@ -1437,18 +1471,34 @@ function initForm() {
   });
 
   const chips = el('modChips');
-  MODIFIERS.forEach(m => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'chip';
-    b.textContent = m.text;
-    b.addEventListener('click', () => {
-      if (state.mods.has(m.id)) state.mods.delete(m.id);
-      else state.mods.add(m.id);
-      b.classList.toggle('on', state.mods.has(m.id));
-      renderRatio();
+  MOD_GROUPS.forEach(g => {
+    const items = MODIFIERS.filter(m => m.group === g.key);
+    if (!items.length) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'mod-group ' + g.cls;
+    const head = document.createElement('div');
+    head.className = 'mod-group-head';
+    head.textContent = g.label;
+    const row = document.createElement('div');
+    row.className = 'chips';
+    items.forEach(m => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.dataset.id = m.id;
+      b.dataset.group = m.group;
+      b.textContent = m.text;
+      b.addEventListener('click', () => {
+        if (state.mods.has(m.id)) state.mods.delete(m.id);
+        else state.mods.add(m.id);
+        b.classList.toggle('on', state.mods.has(m.id));
+        renderRatio();
+      });
+      row.appendChild(b);
     });
-    chips.appendChild(b);
+    wrap.appendChild(head);
+    wrap.appendChild(row);
+    chips.appendChild(wrap);
   });
 
   const now = new Date();
