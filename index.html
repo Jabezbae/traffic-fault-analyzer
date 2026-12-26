@@ -402,6 +402,8 @@
   [hidden] { display: none !important; }
   .header-bar { margin-bottom: 10px; }
   .upload-context { margin: -4px 0 10px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .upload-single-note { margin: 0 0 12px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--navy); background: var(--navy-soft); font-size: 12.5px; line-height: 1.5; color: var(--text); }
+  .upload-single-note b { color: var(--navy); }
   .summary-help { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
 
   .tabs {
@@ -428,6 +430,7 @@
   .consult-title { margin: 0 0 6px; font-size: 15px; font-weight: 800; color: var(--navy); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .consult-title span.step { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); font-weight: 600; }
   .consult-name { margin: 0; font-size: 14px; font-weight: 800; color: var(--text); }
+  .consult-sub { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text); }
   .btn-stack { display: grid; gap: 8px; margin-top: 10px; }
   .btn-stack .btn { width: 100%; white-space: normal; text-align: center; }
   .copy-email-btn.is-copied { border-color: var(--ok); color: var(--ok); background: var(--surface); }
@@ -454,7 +457,6 @@
     .ai-sec { background: var(--surface-2); }
     .ai-sec.warn { background: rgba(245, 158, 11, 0.12); }
     .ai-alert { background: rgba(248, 113, 113, 0.16); border-color: #f87171; }
-    .ai-cta { background: var(--navy-soft); }
     .ai-report-head { background: linear-gradient(135deg, #16314f, #1e4a78); }
   }
 
@@ -609,10 +611,30 @@
   .ai-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .ai-actions .btn { width: 100%; white-space: normal; }
   .ai-actions .btn-primary { grid-column: 1 / -1; }
-  .ai-cta { padding: 14px; border-radius: 12px; border: 1.5px solid var(--navy); background: var(--navy-soft); }
-  .ai-cta-kicker { font-size: 11px; font-weight: 800; color: var(--navy); letter-spacing: 0.02em; }
-  .ai-cta-title { margin-top: 4px; font-size: 14px; font-weight: 800; line-height: 1.5; }
-  .ai-cta-sub { margin: 6px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .ai-single-note { margin: 8px 0 0; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--navy); background: var(--navy-soft); font-size: 12.5px; line-height: 1.5; color: var(--text); }
+  .ai-single-note b { color: var(--navy); }
+  .ai-info-note { padding: 11px 12px; border-radius: 11px; border: 1.5px solid var(--navy); background: var(--navy-soft); font-size: 13px; line-height: 1.55; color: var(--text); }
+  .ai-info-note b { color: var(--navy); }
+  .ai-multi-callout { padding: 11px 12px; border-radius: 11px; border: 1.5px solid #d97706; background: var(--accent-soft); font-size: 13px; line-height: 1.55; color: var(--text); }
+  .ai-multi-callout b { color: #92400e; }
+  .ai-multi-callout .ai-multi-warn { display: block; margin-top: 3px; font-weight: 800; }
+  .ai-forensic-banner { font-size: 12px; font-weight: 800; color: var(--navy); letter-spacing: 0.01em; margin-top: 2px; }
+  .ai-forensic-banner span { font-weight: 600; color: var(--muted); margin-left: 4px; }
+  details.ai-forensic { padding: 0; }
+  details.ai-forensic > summary { cursor: pointer; list-style: none; padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  details.ai-forensic > summary::-webkit-details-marker { display: none; }
+  details.ai-forensic > summary::after { content: '▾'; font-size: 12px; color: var(--muted); }
+  details.ai-forensic[open] > summary::after { content: '▴'; }
+  details.ai-forensic > summary h3 { margin: 0; font-size: 14px; font-weight: 800; }
+  details.ai-forensic > .ai-forensic-body { padding: 0 14px 12px; }
+  .ai-speed-note { margin: 0; font-size: 13px; line-height: 1.6; font-weight: 600; }
+  .ai-consult-link { border-color: var(--navy); color: var(--navy); font-weight: 800; }
+  .ai-tools-card { margin: 0 0 12px; border-radius: 16px; border: 1.5px solid #b45309; background: var(--accent-soft); overflow: hidden; }
+  .ai-tools-head { padding: 11px 14px; background: #b45309; color: #fff; font-size: 13.5px; font-weight: 800; }
+  .ai-tools-body { padding: 12px 14px; display: grid; gap: 8px; }
+  .ai-tool-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--text); }
+  .ai-tool-name { display: inline-block; padding: 2px 8px; border-radius: 7px; background: var(--navy); color: #fff; font-weight: 800; font-size: 12.5px; }
+  .ai-tools-note { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
   .ai-foot { font-size: 11.5px; color: var(--muted); line-height: 1.6; padding-top: 4px; }
 
   @media (max-width: 420px) {
@@ -625,7 +647,8 @@
     #aiReportCard, #aiReportCard * { visibility: visible !important; }
     #aiReportCard .no-print { display: none !important; }
     #aiReportCard .ai-report-body { gap: 10px; }
-    #aiReportCard .ai-sec, #aiReportCard .ai-summary, #aiReportCard .ai-alert { break-inside: avoid; page-break-inside: avoid; }
+    #aiReportCard .ai-sec, #aiReportCard .ai-summary, #aiReportCard .ai-alert, #aiReportCard .ai-info-note, #aiReportCard .ai-multi-callout { break-inside: avoid; page-break-inside: avoid; }
+    #aiReportCard details.ai-forensic > .ai-forensic-body { display: block !important; }
     .ai-report-head { border-radius: 0; }
   }
 
@@ -662,6 +685,7 @@
     <div class="card" id="uploadCard">
       <div class="sec-title">1. 블랙박스 영상 · 현장 사진 올리기 <span class="step">STEP 01</span></div>
       <p class="upload-context" id="uploadContextText">교통사고 현장의 A·B차량 블랙박스와 현장·파손 사진을 올려 주세요.</p>
+      <p class="upload-single-note" id="uploadSingleNote">💡 <b>1대(A 또는 B 한쪽) 영상만 있어도</b> 바로 AI 1차 분석이 가능합니다. 양쪽 영상이 있으면 정밀도가 더 높아집니다.</p>
       <div style="display:grid; gap:12px;">
         <div>
           <label class="field-label" style="margin-top:0; color:#1d4ed8;">A차량 (본인·기준 차량) 블랙박스</label>
@@ -698,17 +722,17 @@
         </div>
 
         <div>
-          <label class="field-label" style="margin-top:4px; color:#be123c;">B차량 (상대방) 블랙박스</label>
+          <label class="field-label" style="margin-top:4px; color:#be123c;">B차량 (상대방) 블랙박스 (선택)</label>
           <label class="upload-btn b-btn" for="mediaInputB" id="uploadBtnB">
             <span class="up-ico">🎥</span>
             <span class="up-txt">
               <span class="up-title">B차량 블랙박스 영상 올리기</span>
-              <span class="up-sub">상대 차량 · 블랙박스·CCTV 영상 — 버튼을 눌러 선택</span>
+              <span class="up-sub">상대 차량 · 블랙박스·CCTV 영상 — 없으면 건너뛰어도 됩니다</span>
             </span>
             <span class="up-go">선택</span>
             <input id="mediaInputB" type="file" accept="video/*,image/*" multiple>
           </label>
-          <div class="upload-help">MP4·MOV 영상(사진도 가능) · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
+          <div class="upload-help">1대 영상만 있어도 분석 가능 · 양쪽 다 있으면 정밀도 상승<br>MP4·MOV 영상(사진도 가능) · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
           <div class="attach-status" id="attachStatusB" style="display:none;">
             <div class="attach-line">
               <span class="attach-badge">✔ 첨부 완료</span>
@@ -764,6 +788,7 @@
       <div class="card ai-card" id="aiCard">
         <div class="sec-title">2. AI 자동 판독 · 분석서 생성 <span class="step">AI</span></div>
         <p class="summary-help">A·B 블랙박스 영상에서 사고 순간 장면을 기기 안에서 자동으로 뽑아, AI가 과실비율과 분석서를 작성합니다. 영상 원본은 휴대폰·PC 밖으로 나가지 않고, 추출된 장면 사진만 판독 서버로 전송됩니다.</p>
+        <p class="ai-single-note">✅ <b>1대(A 또는 B 한쪽) 영상만 있어도</b> 바로 AI 1차 분석이 가능합니다. 양쪽 영상이 있으면 정밀도가 더 높아집니다. 3대 이상 다중 추돌 정황도 함께 판단합니다.</p>
 
         <div id="aiRangeBox" style="display:none; margin-top:10px;">
           <label class="field-label" style="margin-top:0;">사고 순간 구간 조정 (선택) — 기본은 영상 전체</label>
@@ -793,7 +818,7 @@
           <div class="btn-stack">
             <span class="ai-limit-name">교통사고감정사 배영근 · 010-5248-7014</span>
             <a class="btn btn-primary" href="tel:010-5248-7014">📞 전화 상담 · 010-5248-7014</a>
-            <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>
+            <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">✉️ 이메일 복사 · jabezbae@naver.com</button>
           </div>
         </div>
 
@@ -918,12 +943,14 @@
         </div>
       </div>
 
+      <div id="forensicToolsHost" hidden></div>
+
       <div class="card consult-card">
-        <div class="consult-title">교통사고 · 손해사정 · 소송 상담</div>
-        <p class="consult-name">교통사고감정사 배영근</p>
+        <div class="consult-title">교통사고감정사 배영근 · 검수 · 손해사정 · 소송 상담</div>
+        <p class="consult-sub">AI 1차 분석서 기반 직접 검수 · 의견서 작성 · 손해사정 · 소송 의뢰까지 한 번에 상담하세요.</p>
         <div class="btn-stack">
-          <a class="btn btn-primary" href="tel:010-5248-7014">전화 상담 · 010-5248-7014</a>
-          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>
+          <a class="btn btn-primary" href="tel:010-5248-7014">📞 전화 상담 · 010-5248-7014</a>
+          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">✉️ 이메일 복사 · jabezbae@naver.com</button>
         </div>
       </div>
     </div>
@@ -973,11 +1000,11 @@
       <div class="slot" data-slot="summary"></div>
 
       <div class="card consult-card">
-        <div class="consult-title">교통사고 · 손해사정 · 소송 상담</div>
-        <p class="consult-name">교통사고감정사 배영근</p>
+        <div class="consult-title">교통사고감정사 배영근 · 검수 · 손해사정 · 소송 상담</div>
+        <p class="consult-sub">AI 1차 분석서 기반 직접 검수 · 의견서 작성 · 손해사정 · 소송 의뢰까지 한 번에 상담하세요.</p>
         <div class="btn-stack">
-          <a class="btn btn-primary" href="tel:010-5248-7014">전화 상담 · 010-5248-7014</a>
-          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>
+          <a class="btn btn-primary" href="tel:010-5248-7014">📞 전화 상담 · 010-5248-7014</a>
+          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">✉️ 이메일 복사 · jabezbae@naver.com</button>
         </div>
       </div>
     </div>
@@ -1024,11 +1051,11 @@
       <div class="slot" data-slot="summary"></div>
 
       <div class="card consult-card">
-        <div class="consult-title">교통사고 · 손해사정 · 소송 상담</div>
-        <p class="consult-name">교통사고감정사 배영근</p>
+        <div class="consult-title">교통사고감정사 배영근 · 검수 · 손해사정 · 소송 상담</div>
+        <p class="consult-sub">AI 1차 분석서 기반 직접 검수 · 의견서 작성 · 손해사정 · 소송 의뢰까지 한 번에 상담하세요.</p>
         <div class="btn-stack">
-          <a class="btn btn-primary" href="tel:010-5248-7014">전화 상담 · 010-5248-7014</a>
-          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>
+          <a class="btn btn-primary" href="tel:010-5248-7014">📞 전화 상담 · 010-5248-7014</a>
+          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">✉️ 이메일 복사 · jabezbae@naver.com</button>
         </div>
       </div>
     </div>
@@ -1124,11 +1151,11 @@
       <div class="slot" data-slot="summary"></div>
 
       <div class="card consult-card">
-        <div class="consult-title">교통사고 · 손해사정 · 소송 상담</div>
-        <p class="consult-name">교통사고감정사 배영근</p>
+        <div class="consult-title">교통사고감정사 배영근 · 검수 · 손해사정 · 소송 상담</div>
+        <p class="consult-sub">AI 1차 분석서 기반 직접 검수 · 의견서 작성 · 손해사정 · 소송 의뢰까지 한 번에 상담하세요.</p>
         <div class="btn-stack">
-          <a class="btn btn-primary" href="tel:010-5248-7014">전화 상담 · 010-5248-7014</a>
-          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>
+          <a class="btn btn-primary" href="tel:010-5248-7014">📞 전화 상담 · 010-5248-7014</a>
+          <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">✉️ 이메일 복사 · jabezbae@naver.com</button>
         </div>
       </div>
     </div>
@@ -1820,7 +1847,7 @@ function buildSummaryText() {
   if (tab !== 'revenge') lines.push(`- 보복운전: ${sp.rt.label}${sp.rt.names.length ? ' (' + sp.rt.names.join(', ') + ')' : ''}`);
   if (tab !== 'fraud') lines.push(`- 보험사기 의심: ${fa.label}${fa.count ? ' (' + fa.count + '건: ' + fa.names.join(', ') + ')' : ''}`);
   lines.push('');
-  lines.push('교통사고 · 손해사정 · 소송 상담: 교통사고감정사 배영근 · 010-5248-7014 · jabezbae@naver.com');
+  lines.push('교통사고감정사 배영근 · 검수 · 손해사정 · 소송 상담 — 교통사고감정사 배영근 · 010-5248-7014 · jabezbae@naver.com');
   return lines.join('\n');
 }
 
@@ -1842,7 +1869,7 @@ el('copyBtn').addEventListener('click', () => {
   }
 });
 
-const EMAIL_COPY_LABEL = '이메일 상담 · jabezbae@naver.com (복사)';
+const EMAIL_COPY_LABEL = '✉️ 이메일 복사 · jabezbae@naver.com';
 const EMAIL_COPIED_LABEL = '이메일 주소 복사됨 · jabezbae@naver.com';
 const EMAIL_COPY_FAIL_LABEL = '복사 안 됨 · 아래 이메일을 길게 눌러 선택';
 
@@ -2023,6 +2050,8 @@ function switchTab(name) {
   if (tag) tag.textContent = TAB_LABEL[name];
   const hint = el('uploadContextText');
   if (hint) hint.textContent = UPLOAD_HINT[name];
+  const singleNote = el('uploadSingleNote');
+  if (singleNote) singleNote.style.display = (name === 'accident') ? '' : 'none';
   renderRatio();
   renderSpecialAnalysis();
   renderFraudAnalysis();
@@ -2551,7 +2580,7 @@ async function runAiAnalysis() {
       btn.disabled = false;
       btn.textContent = '✨ AI 자동 분석서 생성하기';
       el('aiProgress').style.display = 'none';
-      showToast('A차량 블랙박스 영상을 올리거나 사고 경위를 10자 이상 적어 주세요.');
+      showToast('A 또는 B차량 블랙박스 영상을 올리거나 사고 경위를 10자 이상 적어 주세요.');
       return;
     }
 
@@ -2609,11 +2638,29 @@ function aiEvidenceHtml(evidence) {
   ).join('') + '</section>';
 }
 
+function renderForensicTools(tools) {
+  const box = el('forensicToolsHost');
+  if (!box) return;
+  if (!tools || !tools.length) { box.innerHTML = ''; box.hidden = true; return; }
+  box.innerHTML = '<div class="ai-tools-card" id="forensicToolsCard">' +
+    '<div class="ai-tools-head">🧰 권장 정밀 감정 · 시뮬레이션 도구</div>' +
+    '<div class="ai-tools-body">' +
+      tools.map(t => '<div class="ai-tool-item"><span class="ai-tool-name">' + escHtml(t.name) + '</span><span>' + escHtml(t.reason) + '</span></div>').join('') +
+      '<p class="ai-tools-note">이 사고의 쟁점에 맞는 도구만 골랐습니다. 실제 적용 여부와 감정 결과는 교통사고감정사 배영근의 검수로 결정됩니다.</p>' +
+    '</div>' +
+  '</div>';
+  box.hidden = false;
+}
+
 function renderAiReport(r, meta, evidence) {
   const host = el('aiReportHost');
   if (!host || !r) return;
   meta = meta || {};
   const frames = meta.frames || { a: 0, b: 0, photos: 0 };
+  const aN = frames.a || 0, bN = frames.b || 0;
+  const oneSideVideo = (aN > 0) !== (bN > 0); // A 또는 B 한쪽 영상만으로 판독한 경우
+  const oneSideName = aN > 0 ? 'A차량' : 'B차량';
+  const isMultiVehicle = r.isMultiVehicle === true;
   const sic = r.sameIncidentCheck || { verdict: '확인 불가', note: '' };
   const confClass = r.confidence === '높음' ? 'ok' : (r.confidence === '낮음' ? 'low' : 'mid');
   const contactClass = r.contactStatus === '접촉 확인' ? 'info' : (r.contactStatus === '비접촉 정황' ? 'info' : 'warn');
@@ -2625,10 +2672,21 @@ function renderAiReport(r, meta, evidence) {
   const legalBasis = Array.isArray(r.legalBasis) ? r.legalBasis : [];
   const unverified = Array.isArray(r.unverifiedPoints) ? r.unverifiedPoints : [];
   const checklist = Array.isArray(r.expertChecklist) ? r.expertChecklist : [];
+  const evidencePreservation = Array.isArray(r.evidencePreservation) ? r.evidencePreservation : [];
+  const physicalDamage = Array.isArray(r.physicalDamageAnalysis) ? r.physicalDamageAnalysis : [];
+  const opticalLimits = Array.isArray(r.opticalLimitations) ? r.opticalLimitations : [];
+  const investigation = Array.isArray(r.investigationGuidance) ? r.investigationGuidance : [];
+  const speedNote = typeof r.speedDistanceNote === 'string' ? r.speedDistanceNote : '';
+  const tools = (Array.isArray(r.recommendedForensicTools) ? r.recommendedForensicTools : [])
+    .filter(t => t && t.name && t.reason).slice(0, 3);
 
   const listHtml = (arr, cls, empty) => arr.length
     ? '<ul' + (cls ? ' class="' + cls + '"' : '') + '>' + arr.map(x => '<li>' + escHtml(x) + '</li>').join('') + '</ul>'
     : '<p class="ai-empty">' + escHtml(empty || '해당 항목이 없습니다.') + '</p>';
+
+  const forensic = (icon, title, list, empty, cls) =>
+    '<details class="ai-sec ai-forensic" open><summary><h3>' + icon + ' ' + title + '</h3></summary>' +
+      '<div class="ai-forensic-body">' + listHtml(list, cls || '', empty) + '</div></details>';
 
   host.innerHTML =
     '<div class="ai-report" id="aiReportCard">' +
@@ -2636,10 +2694,12 @@ function renderAiReport(r, meta, evidence) {
         '<div class="ai-kicker">참고용 AI 1차 분석 · 법적 효력 없는 참고 추정치</div>' +
         '<h2>교통사고 과실비율 AI 1차 분석서</h2>' +
         '<div class="ai-ref">' + escHtml(genStr) + ' 생성 · ' + escHtml(meta.model || 'AI 모델') +
-          ' · 장면 A ' + (frames.a || 0) + ' / B ' + (frames.b || 0) + ' / 사진 ' + (frames.photos || 0) +
+          ' · 장면 A ' + aN + ' / B ' + bN + ' / 사진 ' + (frames.photos || 0) +
           (meta.fallbackUsed ? ' · 대체 모델 사용' : '') + '</div>' +
         '<div class="ai-badges">' +
           '<span class="ai-pill">참고용 AI 1차 분석</span>' +
+          (oneSideVideo ? '<span class="ai-pill info">한쪽 영상 기준 1차 분석</span>' : '') +
+          (isMultiVehicle ? '<span class="ai-pill warn">다중 추돌(3대 이상)</span>' : '') +
           '<span class="ai-pill ' + confClass + '">신뢰도 ' + escHtml(r.confidence) + '</span>' +
           '<span class="ai-pill ' + contactClass + '">' + escHtml(r.contactStatus) + '</span>' +
           '<span class="ai-pill ' + sicClass + '">A·B 동일사고: ' + escHtml(sic.verdict) + '</span>' +
@@ -2647,6 +2707,8 @@ function renderAiReport(r, meta, evidence) {
       '</div>' +
       '<div class="ai-report-body">' +
         (sic.verdict === '불일치 가능' ? '<div class="ai-alert"><b>⚠ A차량·B차량 프레임 불일치 가능</b> — 두 영상이 서로 다른 사고일 수 있습니다. 같은 사고 영상인지 다시 확인해 주세요.' + (sic.note ? '<br>' + escHtml(sic.note) : '') + '</div>' : '') +
+        (oneSideVideo ? '<div class="ai-info-note"><b>ℹ️ 한쪽 영상 기준 1차 분석</b> — ' + oneSideName + ' 영상만으로 판독한 결과입니다. 1대 영상만 있어도 정상적인 1차 분석이 가능하며, 상대 차량의 시점·행동은 영상에 보이는 범위에서만 판단했습니다. 여분의 영상이 있으면 정밀도가 더 높아집니다.</div>' : '') +
+        (isMultiVehicle ? '<div class="ai-multi-callout"><b>🚗 다중 추돌(3대 이상) 정황</b><span class="ai-multi-warn">단순 2대 비율만으로 확정 불가 · 충돌 순서별 개별 과실 확인 및 감정사 정밀 검수 권장 (교통사고감정사 배영근)</span>' + (r.multiVehicleNote ? '<br>' + escHtml(r.multiVehicleNote) : '') + '</div>' : '') +
         '<div class="ai-ratio">' +
           '<div class="ai-ratio-top">' +
             '<div class="party-box"><span class="party-name">A차량 (본인·기준)</span></div>' +
@@ -2655,6 +2717,7 @@ function renderAiReport(r, meta, evidence) {
           '</div>' +
           '<div class="ai-ratio-bar"><div class="a" style="width:' + r.faultA + '%"></div><div class="b" style="width:' + r.faultB + '%"></div></div>' +
           '<div class="ai-ratio-type">예상 사고 유형 · <b>' + escHtml(r.accidentType) + '</b>' +
+            (isMultiVehicle ? ' · <span>3대 이상 다중 추돌 — 아래 A:B는 A차량:주 상대 차량 기준 1차 비율</span>' : '') +
             (sic.verdict === '확인 불가' && sic.note ? ' · <span>A·B 동일사고 ' + escHtml(sic.verdict) + ' (' + escHtml(sic.note) + ')</span>' : '') +
           '</div>' +
         '</div>' +
@@ -2669,22 +2732,22 @@ function renderAiReport(r, meta, evidence) {
         '<section class="ai-sec"><h3>⚖️ 관련 법령 · 기준</h3>' + listHtml(legalBasis, '', '관련 법령 정보가 없습니다.') + '</section>' +
         '<section class="ai-sec warn"><h3>🔎 미확인 · 주의 사항</h3>' + listHtml(unverified, '', '기재된 미확인 사항이 없습니다.') + '</section>' +
         '<section class="ai-sec"><h3>✅ 전문가 검증 체크리스트</h3>' + listHtml(checklist, 'ai-check', '체크리스트가 없습니다.') + '</section>' +
+        '<div class="ai-forensic-banner">🔬 실무 정밀 점검 5항목 <span>참고용 1차 점검 · 확정 감정 아님</span></div>' +
+        forensic('🧾', '증거 골든타임 확보 체크리스트', evidencePreservation, '증거 보존 항목이 없습니다.', 'ai-check') +
+        forensic('🔧', '파손·물리 정황 판독', physicalDamage, '파손 사진 미제공 — 추가 사진 촬영 필요') +
+        forensic('📐', '영상분석 오차·한계', opticalLimits, '기재된 한계 항목이 없습니다.') +
+        forensic('🧑‍⚖️', '경찰 조사·분심위·소송 대응 포인트', investigation, '대응 포인트가 없습니다.') +
+        '<details class="ai-sec ai-forensic" open><summary><h3>⏱ 간이 속도·차간거리·제동 검토</h3></summary>' +
+          '<div class="ai-forensic-body">' + (speedNote ? '<p class="ai-speed-note">' + escHtml(speedNote) + '</p>' : '<p class="ai-empty">기재된 검토 메모가 없습니다.</p>') + '</div>' +
+        '</details>' +
         '<div class="ai-actions no-print">' +
           '<button type="button" class="btn btn-primary" id="aiCopyBtn">📋 분석서 복사하기</button>' +
           '<button type="button" class="btn" id="aiPrintBtn">🖨 인쇄 / PDF 저장</button>' +
           '<button type="button" class="btn" id="aiApplyBtn">🧮 수동 계산기에 유형 반영</button>' +
         '</div>' +
         '<p class="upload-help no-print" style="margin:0;">AI 결과(' + r.faultA + ':' + r.faultB + ')는 참고값입니다. 수동 계산기는 고른 유형·가감 항목 기준으로 다시 계산합니다.</p>' +
-        '<div class="ai-cta no-print">' +
-          '<div class="ai-cta-kicker">전문가 검수 · 의뢰</div>' +
-          '<div class="ai-cta-title">교통사고감정사 배영근 직접 검수 · 의견서 / 손해사정 · 소송 상담 (010-5248-7014)</div>' +
-          '<p class="ai-cta-sub">AI 1차 분석은 참고용입니다. 보험사·법원 제출용 의견서와 손해사정·소송 상담은 교통사고감정사가 직접 검수합니다.</p>' +
-          '<div class="btn-stack">' +
-            '<a class="btn btn-primary" href="tel:010-5248-7014">전화 상담 · 010-5248-7014</a>' +
-            '<button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>' +
-          '</div>' +
-        '</div>' +
-        '<div class="ai-foot">※ 본 분석서는 「참고용 AI 1차 분석」이며 법적 효력이 있는 감정서가 아닙니다. 보험사·경찰·법원의 최종 판단과 다를 수 있습니다. 정확한 과실 판단은 교통사고감정사의 검수를 받으세요.<br>문의 · 교통사고감정사 배영근 010-5248-7014 · jabezbae@naver.com</div>' +
+        '<button type="button" class="btn full-btn ai-consult-link no-print" id="aiConsultLink">🛡️ 교통사고감정사 배영근 · 검수 · 손해사정 · 소송 상담 카드로 이동 ↓</button>' +
+        '<div class="ai-foot">※ 본 분석서는 「참고용 AI 1차 분석」이며 법적 효력이 있는 감정서가 아닙니다. 보험사·경찰·법원의 최종 판단과 다를 수 있습니다. 정확한 과실 판단은 교통사고감정사의 검수를 받으세요.<br>문의 · 교통사고감정사 배영근 · 010-5248-7014 · jabezbae@naver.com</div>' +
       '</div>' +
     '</div>';
 
@@ -2693,25 +2756,19 @@ function renderAiReport(r, meta, evidence) {
     const ok = fallbackCopy(text);
     showToast(ok ? '📋 AI 1차 분석서를 복사했어요. 카카오톡·문자·메일에 붙여넣을 수 있어요.' : '복사가 안 됐어요. 화면의 분석서를 길게 눌러 복사해 주세요.');
   });
-  el('aiPrintBtn').addEventListener('click', () => { window.print(); });
+  el('aiPrintBtn').addEventListener('click', () => {
+    host.querySelectorAll('details').forEach(d => { d.open = true; });
+    window.print();
+  });
   el('aiApplyBtn').addEventListener('click', () => { applyAiToCalculator(); });
-  const mailBtn = host.querySelector('.copy-email-btn');
-  if (mailBtn) {
-    mailBtn.addEventListener('click', () => {
-      const email = mailBtn.dataset.email || 'jabezbae@naver.com';
-      copyEmailToClipboard(email, ok => {
-        mailBtn.classList.toggle('is-copied', ok);
-        mailBtn.textContent = ok ? EMAIL_COPIED_LABEL : EMAIL_COPY_FAIL_LABEL;
-        if (!ok) showEmailFallback(mailBtn, email);
-        showToast(ok ? '이메일 주소를 복사했어요. 메일 앱에 붙여넣어 주세요.' : '아래 이메일 주소를 길게 눌러 복사해 주세요.');
-        clearTimeout(mailBtn._copyTimer);
-        mailBtn._copyTimer = setTimeout(() => {
-          mailBtn.classList.remove('is-copied');
-          mailBtn.textContent = EMAIL_COPY_LABEL;
-        }, 2000);
-      });
+  const consultLink = el('aiConsultLink');
+  if (consultLink) {
+    consultLink.addEventListener('click', () => {
+      const card = document.querySelector('#panel-' + currentTab + ' .consult-card') || document.querySelector('#panel-accident .consult-card');
+      if (card) { try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { card.scrollIntoView(); } }
     });
   }
+  renderForensicTools(tools);
   try { host.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
 }
 
@@ -2724,6 +2781,10 @@ function buildAiReportText(r, meta) {
   lines.push('※ 본 분석은 참고용 AI 1차 분석이며 법적 효력이 있는 감정서가 아닙니다.');
   lines.push('- 생성: ' + aiFmtDateTime(meta.generatedAt || new Date()) + ' / 모델: ' + (meta.model || 'AI 모델'));
   lines.push('- 판독 장면: A ' + (frames.a || 0) + '장 / B ' + (frames.b || 0) + '장 / 현장·파손 사진 ' + (frames.photos || 0) + '장');
+  const aN = frames.a || 0, bN = frames.b || 0;
+  const oneSide = (aN > 0) !== (bN > 0);
+  if (oneSide) lines.push('- 판독 기준: 한쪽 영상 기준 1차 분석 (' + (aN > 0 ? 'A차량' : 'B차량') + ' 영상만 제공)');
+  if (r.isMultiVehicle) lines.push('- 다중 추돌(3대 이상): 단순 2대 비율만으로 확정 불가 · 충돌 순서별 개별 과실 확인 및 감정사 정밀 검수 권장 (교통사고감정사 배영근)' + (r.multiVehicleNote ? ' — ' + r.multiVehicleNote : ''));
   lines.push('- 예상 사고 유형: ' + r.accidentType);
   lines.push('- 예상 과실비율: A차량(본인·기준) ' + r.faultA + '% : B차량(상대) ' + r.faultB + '%');
   lines.push('- 신뢰도: ' + r.confidence + ' / 접촉 상태: ' + r.contactStatus + ' / A·B 동일사고: ' + sic.verdict + (sic.note ? ' (' + sic.note + ')' : ''));
@@ -2744,7 +2805,26 @@ function buildAiReportText(r, meta) {
   lines.push('[전문가 검증 체크리스트]');
   (r.expertChecklist || []).forEach(e => lines.push('  ☐ ' + e));
   lines.push('');
-  lines.push('교통사고감정사 배영근 직접 검수 · 의견서 / 손해사정 · 소송 상담 (010-5248-7014) · jabezbae@naver.com');
+  lines.push('[증거 골든타임 확보 체크리스트]');
+  (r.evidencePreservation || []).forEach(e => lines.push('  ☐ ' + e));
+  lines.push('');
+  lines.push('[파손·물리 정황 판독]');
+  (r.physicalDamageAnalysis || []).forEach(e => lines.push('  - ' + e));
+  lines.push('');
+  lines.push('[영상분석 오차·한계]');
+  (r.opticalLimitations || []).forEach(e => lines.push('  - ' + e));
+  lines.push('');
+  lines.push('[경찰 조사·분심위·소송 대응 포인트]');
+  (r.investigationGuidance || []).forEach(e => lines.push('  - ' + e));
+  lines.push('');
+  lines.push('[간이 속도·차간거리·제동 검토]');
+  lines.push('  ' + (r.speedDistanceNote || '(기재 없음)'));
+  lines.push('');
+  lines.push('[권장 정밀 감정 · 시뮬레이션 도구]');
+  (r.recommendedForensicTools || []).forEach(t => lines.push('  - ' + t.name + ': ' + t.reason));
+  lines.push('');
+  lines.push('[상담] 교통사고감정사 배영근 · 010-5248-7014 · jabezbae@naver.com');
+  lines.push('AI 1차 분석서 기반 직접 검수 · 의견서 작성 · 손해사정 · 소송 의뢰까지 한 번에 상담하세요.');
   return lines.join('\n');
 }
 

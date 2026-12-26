@@ -202,15 +202,64 @@ const RESPONSE_SCHEMA = {
       type: 'ARRAY',
       description: '교통사고감정사가 보험사·법원 제출 전 추가로 확인할 항목',
       items: { type: 'STRING' }
+    },
+    isMultiVehicle: {
+      type: 'BOOLEAN',
+      description: '프레임 또는 진술에서 3대 이상 연쇄 추돌(다중 추돌) 정황이 보이면 true, 2대 사고이면 false'
+    },
+    multiVehicleNote: {
+      type: 'STRING',
+      description: '다중 추돌(3대 이상)일 때만: 충돌 순서(1차·2차 추돌)와 구간별 과실 쟁점(안전거리·급정거 여부 등) 요약. 단순 2대 비율로 전체 책임을 확정할 수 없으며 교통사고감정사 배영근 정밀 검수 권장. 2대 사고이면 빈 문자열'
+    },
+    evidencePreservation: {
+      type: 'ARRAY',
+      description: '증거 골든타임 확보 체크리스트 (EDR 보존·추출, 주변 CCTV·버스·인접 차량 블랙박스 확보, 원본 SD카드·원본 파일 보관, 스키드마크·파편·최종 정차 위치 사진 등 실행 가능한 항목 4~7개)',
+      items: { type: 'STRING' }
+    },
+    physicalDamageAnalysis: {
+      type: 'ARRAY',
+      description: '파손·물리 정황 판독 포인트 (충돌 부위·높이·각도, 도색 전이, 범퍼 변형, 파편 비산 위치로 선충돌·밀림 관계 확인). 파손 사진이 없으면 "파손 사진 미제공 — 추가 사진 촬영 필요"라고 정직하게 적을 것 (3~6개)',
+      items: { type: 'STRING' }
+    },
+    opticalLimitations: {
+      type: 'ARRAY',
+      description: '영상분석 오차·한계 (광각 렌즈 거리 왜곡, 일반 30fps 기준 약 33ms/프레임 오차, 야간·역광·눈·비 빛번짐에 따른 방향지시등 오판 가능성, 추출 키프레임 사이 미포착 구간 등 3~5개)',
+      items: { type: 'STRING' }
+    },
+    investigationGuidance: {
+      type: 'ARRAY',
+      description: '경찰 조사·분심위·소송 대응 포인트 (실황조사서·교통사고사실확인원 확인 사항, 상대 진술 모순 체크, 정보공개청구, 분심위와 민사소송 분기 주의 등 4~6개)',
+      items: { type: 'STRING' }
+    },
+    speedDistanceNote: {
+      type: 'STRING',
+      description: '간이 속도·차간거리·제동 검토 메모 (노면 차선·고정 시설물·타임스탬프 간격 기준의 대략적 정황). 보정 근거가 부족하면 정확한 km/h 수치를 지어내지 말고 추정 한계를 분명히 표시'
+    },
+    recommendedForensicTools: {
+      type: 'ARRAY',
+      description: '이 사고에 실제로 도움이 되는 정밀 감정·시뮬레이션 도구 1~3개만 추천 (4개를 모두 나열하지 말 것). PC-Crash=다중·연쇄 추돌/복합 각도·속도 재구성, MADYMO (마디모)=저속 경미 후미추돌·측면 스침+부상 분쟁, Kinovea (키노비아)=블랙박스 프레임 단위 시간·거리·신호·제동 계측, EDR 분석=중대 충격·급가속·제동 시점 다툼',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING', enum: ['PC-Crash', 'MADYMO (마디모)', 'Kinovea (키노비아)', 'EDR 분석'] },
+          reason: { type: 'STRING', description: '이 사고에 이 도구가 필요한 이유 (한국어 한 줄)' }
+        },
+        required: ['name', 'reason'],
+        propertyOrdering: ['name', 'reason']
+      }
     }
   },
   required: [
     'summary', 'faultA', 'faultB', 'confidence', 'contactStatus', 'sameIncidentCheck',
-    'accidentType', 'timeline', 'keyEvidence', 'legalBasis', 'unverifiedPoints', 'expertChecklist'
+    'accidentType', 'timeline', 'keyEvidence', 'legalBasis', 'unverifiedPoints', 'expertChecklist',
+    'isMultiVehicle', 'multiVehicleNote', 'evidencePreservation', 'physicalDamageAnalysis',
+    'opticalLimitations', 'investigationGuidance', 'speedDistanceNote', 'recommendedForensicTools'
   ],
   propertyOrdering: [
     'summary', 'faultA', 'faultB', 'confidence', 'contactStatus', 'sameIncidentCheck',
-    'accidentType', 'timeline', 'keyEvidence', 'legalBasis', 'unverifiedPoints', 'expertChecklist'
+    'accidentType', 'timeline', 'keyEvidence', 'legalBasis', 'unverifiedPoints', 'expertChecklist',
+    'isMultiVehicle', 'multiVehicleNote', 'evidencePreservation', 'physicalDamageAnalysis',
+    'opticalLimitations', 'investigationGuidance', 'speedDistanceNote', 'recommendedForensicTools'
   ]
 };
 
@@ -264,15 +313,15 @@ function buildPrompt({ aFrames, bFrames, photos, narrative, accidentTypeHint, pl
 
   return [
     '당신은 대한민국 교통사고감정사(교통사고 과실비율 판독 전문가)의 판독을 돕는 AI 분석관입니다.',
-    '아래에 A차량(본인·기준 차량) 블랙박스 영상에서 시간순으로 추출한 장면 사진, B차량(상대) 영상 장면(있으면), 현장·파손 사진, 의뢰인 진술이 주어집니다.',
+    '아래에 A차량(본인·기준 차량) 블랙박스 영상에서 시간순으로 추출한 장면 사진, B차량(상대) 영상 장면(있으면), 현장·파손 사진, 의뢰인 진술이 주어집니다. A 또는 B 한쪽 영상만 제공돼도 정상적으로 분석하며(양쪽 다 있으면 정밀도 상승), 3대 이상 연쇄 추돌(다중 추돌) 정황도 함께 판단합니다.',
     '이를 근거로 「자동차사고 과실비율 인정기준」(손해보험협회)과 대한민국 도로교통법·판례에 비추어 과실비율 1차 분석서를 JSON으로 작성하세요.',
     '',
     '[반드시 지킬 원칙 — 과학수사 감정의 엄격한 정직성]',
     '1. 사진에서 직접 확인한 사실만 keyEvidence에 적으세요. 번호판·간판·차종 등 흐릿하거나 가려진 글자는 절대 추측해서 읽지 말고, 필요하면 unverifiedPoints에 적으세요.',
     '2. 방향지시등 점등, 접촉 여부, 정확한 속도, 안전거리(m), 신호 색, 운전자 시선처럼 사진만으로 확정할 수 없는 것은 단정하지 말고 unverifiedPoints에 적으세요.',
-    '3. B차량 영상이 없으면 B차량의 시점·행동은 A영상에 보이는 범위에서만 판단하고 그 한계를 밝히세요. B차량 영상이 없으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "B차량 영상 미제공"이라고 적으세요.',
+    '3. 한쪽 영상만 있어도 분석은 정상 진행합니다. B차량 영상이 없으면 B차량의 시점·행동은 A영상에 보이는 범위에서만 판단하고 그 한계를 unverifiedPoints에 밝히세요. B차량 영상이 없으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "B차량 영상 미제공"이라고 적으세요. A차량 영상이 없고 B차량 영상만 있으면 반대로 A차량의 행동을 B영상에 보이는 범위에서만 판단하고 sameIncidentCheck.verdict는 "확인 불가", note에는 "A차량 영상 미제공"이라고 적으세요.',
     '4. sameIncidentCheck는 A와 B 프레임이 같은 장소·차량·상황(같은 사고)인지 비교한 결과입니다. 날씨·도로구조·차량이 뚜렷이 다르면 "불일치 가능"으로 하고 그 근거를 note에 적으세요.',
-    '5. faultA, faultB는 0~100 정수이고 합이 정확히 100이어야 합니다. A는 A차량(첫 번째 영상 제공 차량) 기준, B는 상대 차량입니다. 진로변경·신호위반·중앙선 침범 등 명백한 위반이 있으면 그 차량의 과실을 높게 잡고, 영상이 빈약하면 신중한 중간값과 낮은 confidence를 주세요.',
+    '5. faultA, faultB는 0~100 정수이고 합이 정확히 100이어야 합니다. A는 A차량(본인·기준 차량), B는 B차량(상대 차량) 기준이며 한쪽 영상만 제공돼도 이 구도를 유지하세요. 진로변경·신호위반·중앙선 침범 등 명백한 위반이 있으면 그 차량의 과실을 높게 잡고, 영상이 빈약하면 신중한 중간값과 낮은 confidence를 주세요.',
     '6. timeline의 time은 제공된 프레임 타임스탬프(예: 00:07)를 쓰고, 프레임 사이 구간은 "약 00:05~00:08"처럼 표현하세요.',
     '7. legalBasis는 도로교통법 조문과 「자동차사고 과실비율 인정기준」 항목·판례 요지를 3~6개로 간결히 적으세요. 아래에 적힌 조문만 인용하고, 확실하지 않으면 조문 번호 없이 원칙만 쓰세요.',
     '   · 도로교통법 제5조 신호·지시에 따를 의무 / 제13조③ 중앙선 침범 금지 / 제14조⑤ 진로변경 금지장소 / 제18조 횡단·유턴·후진 금지 / 제19조① 안전거리 확보 / 제19조③ 진로변경 금지(진로변경 시 안전확인) / 제19조④ 급제동 금지 / 제20조 진로 양보의무 / 제26조 교통정리 없는 교차로 양보 / 제38조① 차의 신호(방향지시기) / 제46조의3 난폭운전 금지 / 제48조① 안전운전 의무',
@@ -280,6 +329,13 @@ function buildPrompt({ aFrames, bFrames, photos, narrative, accidentTypeHint, pl
     '9. 모든 출력은 한국어로, 개조식(명사형 종결)으로 간결하게 쓰세요.',
     '10. 이 분석은 참고용 1차 추정이며 법적 효력이 있는 감정서가 아닙니다. summary에 그 취지를 과장 없이 반영하세요.',
     '11. 응답은 지정된 JSON 스키마에 맞는 JSON 객체 하나만 출력하세요. 설명 문장이나 코드 펜스를 붙이지 마세요.',
+    '12. 다중 추돌(3대 이상): 프레임이나 진술에서 3대 이상 연쇄 추돌 정황이 보이면 isMultiVehicle을 true로 하고, multiVehicleNote에 충돌 순서(1차 추돌·2차 추돌 등)와 구간별 과실 쟁점(안전거리 미확보, 급정거 여부, 후속 추돌 차량의 전방주시 등)을 간결히 적으세요. 이때 faultA:faultB는 A차량과 주 상대 차량(B) 사이의 1차 비율일 뿐 3대 이상 전체의 과실을 확정하는 값이 아니므로, 단순 2대 비율만으로 전체 책임을 확정할 수 없고 충돌 순서별 개별 과실 확인과 교통사고감정사 배영근의 정밀 검수가 필요하다는 점을 multiVehicleNote와 unverifiedPoints에 분명히 밝히세요. 2대 사고이면 isMultiVehicle은 false, multiVehicleNote는 빈 문자열("")로 두세요.',
+    '13. 증거 골든타임(evidencePreservation): 의뢰인이 지금 당장 해야 할 증거 보존 행동을 4~7개 적으세요. EDR(사고기록장치) 보존·추출 안내, 주변 CCTV·버스·인접 차량 블랙박스 확보(자동 삭제 전), 블랙박스 원본 SD카드·원본 파일 보관(재촬영본·편집본 주의), 노면 스키드마크·파편·최종 정차 위치 사진 촬영 등을 사건에 맞게 구체적으로 쓰세요.',
+    '14. 파손·물리 정황(physicalDamageAnalysis): 현장·파손 사진에서 확인되는 충돌 부위·높이·각도, 도색 전이, 범퍼 변형, 파편 비산 위치를 근거로 선충돌(먼저 충격을 받은 차)과 피추돌 밀림의 선후관계 확인 포인트를 3~6개 적으세요. 파손 사진이 업로드되지 않았거나 판독이 어려우면 손상 부위를 지어내지 말고 "파손 사진 미제공 — 추가 사진 촬영 필요"라고 정직하게 적으세요.',
+    '15. 영상분석 한계(opticalLimitations): 광각 렌즈의 거리 왜곡, 일반 30fps 기준 약 33ms/프레임 오차, 야간·역광·눈·비 빛번짐으로 인한 방향지시등 오판 가능성, 추출 키프레임 사이 미포착 구간 등 이 분석의 오차·한계를 3~5개 적으세요.',
+    '16. 조사·분쟁 대응(investigationGuidance): 경찰 실황조사서·교통사고사실확인원에서 확인할 사항, 상대 진술의 모순을 체크할 포인트, 정보공개청구 활용, 분심위(자동차손해배상 보상심의위원회)와 민사소송 분기 시 주의점 등 실무 대응 포인트를 4~6개 적으세요.',
+    '17. 간이 속도·차간거리·제동 검토(speedDistanceNote): 노면 차선·고정 시설물·타임스탬프 간격을 기준으로 대략적인 정황만 한글로 간결히 적으세요. 보정 근거가 충분하지 않으면 정확한 km/h 속도 수치를 지어내지 말고 "정확한 속도 산출을 위한 보정 불가 — 추정치 한계"라고 분명히 밝히세요.',
+    '18. 권장 정밀 감정 도구(recommendedForensicTools): 이 사고에 실제로 도움이 되는 도구만 1~3개 골라 추천하세요. 4개를 모두 나열하지 마세요. name은 반드시 다음 중 하나: "PC-Crash"(다중 추돌·연쇄 추돌, 복합 각도·속도 재구성), "MADYMO (마디모)"(저속 경미 후미추돌·측면 스침 + 부상 분쟁), "Kinovea (키노비아)"(블랙박스 프레임 단위 시간·거리·신호·제동 계측), "EDR 분석"(중대 충격·급가속·제동 시점 다툼). reason에는 이 사고에 그 도구가 필요한 이유를 한국어 한 줄로 쓰세요.',
     '',
     '[사건 정보]',
     '- 의뢰인 진술: ' + (narrative || '(미입력)'),
@@ -380,7 +436,8 @@ function strList(v, maxItems, maxLen) {
     .slice(0, maxItems);
 }
 
-function normalizeReport(raw) {
+function normalizeReport(raw, ctx) {
+  const photoCount = ctx && typeof ctx.photos === 'number' ? ctx.photos : null;
   const confidenceMap = { '높음': '높음', '보통': '보통', '낮음': '낮음', 'high': '높음', 'medium': '보통', 'low': '낮음' };
   const contactMap = { '접촉 확인': '접촉 확인', '비접촉 정황': '비접촉 정황', '미확인': '미확인' };
   const verdictMap = {
@@ -410,6 +467,71 @@ function normalizeReport(raw) {
     .filter(it => it.detail || it.label)
     .slice(0, 10);
 
+  // ---- 다중 추돌(3대 이상) ----
+  const flagRaw = raw.isMultiVehicle;
+  const flagKnown = (typeof flagRaw === 'boolean') || flagRaw === 'true' || flagRaw === 'false' || flagRaw === 1 || flagRaw === 0;
+  const multiNote = cleanText(raw.multiVehicleNote, 500);
+  const isMultiVehicle = (flagRaw === true || flagRaw === 'true' || flagRaw === 1) || (!flagKnown && !!multiNote);
+
+  // ---- 정밀 점검 5항목 (증거·물리·영상한계·조사대응·속도) ----
+  // 모델이 빈 배열·빈 문자열을 돌려줘도 화면이 비지 않도록, 정직한 기본 안내로 보충한다.
+  const DEFAULT_EVIDENCE = [
+    '블랙박스 원본 파일·SD카드 그대로 보관 (재촬영본·편집본은 증거력 저하)',
+    '주변 CCTV·버스·인접 차량 블랙박스 확보 (자동 삭제 전 서둘러 요청)',
+    'EDR(사고기록장치) 보존·추출 안내 확인',
+    '노면 스키드마크·파편·최종 정차 위치 사진 촬영'
+  ];
+  const DEFAULT_OPTICAL = [
+    '광각(어안) 렌즈 특성상 거리·위치가 왜곡될 수 있음',
+    '일반 30fps 영상 기준 프레임당 약 33ms 오차',
+    '야간·역광·눈·비 빛번짐으로 방향지시등 점등 오판 가능',
+    '추출 키프레임 사이 미포착 구간 존재 가능'
+  ];
+  const DEFAULT_INVESTIGATION = [
+    '경찰 실황조사서·교통사고사실확인원 사본 확인',
+    '상대 진술과 영상·파손 정황의 모순점 정리',
+    '필요 시 경찰 보유 자료 정보공개청구 활용',
+    '분심위(보상심의위원회)와 민사소송 분기 시 검토'
+  ];
+  let evidenceList = strList(raw.evidencePreservation, 8, 300);
+  if (!evidenceList.length) evidenceList = DEFAULT_EVIDENCE.slice();
+  let damageList = strList(raw.physicalDamageAnalysis, 8, 300);
+  if (!damageList.length) {
+    damageList = [photoCount === 0
+      ? '파손 사진 미제공 — 추가 사진 촬영 필요'
+      : '파손 사진에서 확인되는 물리 정황이 뚜렷하지 않음 — 충돌 부위·높이·도색 전이 추가 촬영 필요'];
+  }
+  let opticalList = strList(raw.opticalLimitations, 8, 300);
+  if (!opticalList.length) opticalList = DEFAULT_OPTICAL.slice();
+  let investigationList = strList(raw.investigationGuidance, 8, 300);
+  if (!investigationList.length) investigationList = DEFAULT_INVESTIGATION.slice();
+
+  // ---- 권장 정밀 감정 도구 (이 사고에 맞는 1~3개만) ----
+  const TOOL_ALIASES = [
+    { name: 'PC-Crash', re: /pc[\s-]*crash|피씨\s*크래시/i },
+    { name: 'MADYMO (마디모)', re: /mady\s*mo|마디모/i },
+    { name: 'Kinovea (키노비아)', re: /kinovea|키노비아/i },
+    { name: 'EDR 분석', re: /\bedr\b|이디알/i }
+  ];
+  const toolsRaw = Array.isArray(raw.recommendedForensicTools) ? raw.recommendedForensicTools : [];
+  const tools = [];
+  toolsRaw.forEach(t => {
+    const nm = cleanText(t && t.name, 60);
+    const reason = cleanText(t && t.reason, 220);
+    const hit = TOOL_ALIASES.find(a => a.re.test(nm));
+    if (!hit || !reason || tools.some(x => x.name === hit.name)) return;
+    tools.push({ name: hit.name, reason });
+  });
+  let recommendedForensicTools = tools.slice(0, 3);
+  if (!recommendedForensicTools.length) {
+    // 모델이 도구를 고르지 못한 경우: 사고 정황에 맞는 한 가지만 안전하게 제시
+    if (isMultiVehicle) {
+      recommendedForensicTools = [{ name: 'PC-Crash', reason: '3대 이상 연쇄 추돌의 충돌 순서와 속도·각도를 재구성해 구간별 과실을 검토해야 합니다.' }];
+    } else {
+      recommendedForensicTools = [{ name: 'Kinovea (키노비아)', reason: '블랙박스 프레임 단위로 시간·거리·신호·제동을 계측해 1차 분석을 정밀 검증할 수 있습니다.' }];
+    }
+  }
+
   return {
     summary: cleanText(raw.summary, 400) || '요약을 생성하지 못했습니다.',
     faultA: a,
@@ -422,7 +544,15 @@ function normalizeReport(raw) {
     keyEvidence: strList(raw.keyEvidence, 10, 400),
     legalBasis: strList(raw.legalBasis, 8, 400),
     unverifiedPoints: strList(raw.unverifiedPoints, 12, 400),
-    expertChecklist: strList(raw.expertChecklist, 10, 400)
+    expertChecklist: strList(raw.expertChecklist, 10, 400),
+    isMultiVehicle,
+    multiVehicleNote: isMultiVehicle ? multiNote : '',
+    evidencePreservation: evidenceList,
+    physicalDamageAnalysis: damageList,
+    opticalLimitations: opticalList,
+    investigationGuidance: investigationList,
+    speedDistanceNote: cleanText(raw.speedDistanceNote, 600),
+    recommendedForensicTools
   };
 }
 
@@ -623,7 +753,7 @@ module.exports = async function handler(req, res) {
     return json(res, 502, { ok: false, error: 'AI 응답을 분석서 형식으로 읽지 못했습니다. 다시 시도해 주세요.', attempts, dailyLimit: DAILY_LIMIT, remainingToday: q.remaining });
   }
 
-  const report = normalizeReport(raw);
+  const report = normalizeReport(raw, { photos: photos.length });
   const usedModel = (result.body && result.body.modelVersion) ? String(result.body.modelVersion) : '';
   const usage = (result.body && result.body.usageMetadata) || {};
 
