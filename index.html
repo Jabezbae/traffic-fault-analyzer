@@ -449,6 +449,164 @@
     .special-badge.mid { background: #78350f; color: #fde68a; }
     .special-badge.high { background: #7f1d1d; color: #fecaca; }
     .chip.warn.on { background: rgba(220, 38, 38, 0.2); border-color: #f87171; color: #fecaca; }
+    .ai-card { background: var(--surface); }
+    .ai-summary { background: rgba(59, 130, 246, 0.10); border-color: var(--navy); }
+    .ai-sec { background: var(--surface-2); }
+    .ai-sec.warn { background: rgba(245, 158, 11, 0.12); }
+    .ai-alert { background: rgba(248, 113, 113, 0.16); border-color: #f87171; }
+    .ai-cta { background: var(--navy-soft); }
+    .ai-report-head { background: linear-gradient(135deg, #16314f, #1e4a78); }
+  }
+
+  /* ===== AI 자동 판독 (장면 추출 · 진행 · 분석서) ===== */
+  .ai-card { border: 1.5px solid var(--navy); }
+  .ai-strip-head {
+    display: none; align-items: center; justify-content: space-between; gap: 8px;
+    margin-top: 10px; font-size: 12px; color: var(--muted);
+  }
+  .ai-strip-head b { color: var(--text); }
+  .ai-strip-head .ai-range-txt { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+  .ai-strip { display: flex; gap: 6px; overflow-x: auto; margin-top: 6px; padding-bottom: 4px; }
+  .ai-strip:empty { display: none; }
+  .ai-thumb {
+    position: relative; flex: 0 0 auto; width: 118px; border-radius: 8px; overflow: hidden;
+    border: 1px solid var(--border); background: #000;
+  }
+  .ai-thumb img { display: block; width: 100%; height: 66px; object-fit: cover; }
+  .ai-thumb span {
+    position: absolute; left: 4px; bottom: 4px; padding: 1px 4px; border-radius: 4px;
+    background: rgba(0, 0, 0, 0.72); color: #fff; font-size: 10px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .ai-range {
+    margin-top: 6px; padding: 10px 12px; border: 1px solid var(--border);
+    border-radius: 10px; background: var(--surface-2);
+  }
+  .ai-range-title { font-size: 12.5px; font-weight: 800; margin-bottom: 2px; }
+  .ai-range label {
+    display: flex; align-items: center; gap: 8px; margin-top: 4px;
+    font-size: 11.5px; color: var(--muted);
+  }
+  .ai-range input[type="range"] { flex: 1; min-width: 0; accent-color: var(--navy); }
+  .ai-range-val { font-family: 'JetBrains Mono', monospace; font-size: 11px; min-width: 74px; text-align: right; }
+  .ai-run-btn { font-size: 16px; font-weight: 800; min-height: 54px; margin-top: 12px; letter-spacing: -0.01em; }
+  .ai-run-btn:disabled { opacity: 0.65; cursor: progress; }
+  .ai-notice {
+    margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid #d97706;
+    background: var(--accent-soft); font-size: 12.5px; line-height: 1.55; color: var(--text);
+  }
+  .ai-notice a { color: var(--navy); font-weight: 800; word-break: break-all; }
+  .ai-progress {
+    display: none; margin-top: 12px; padding: 12px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--surface-2);
+  }
+  .ai-progress ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; }
+  .ai-progress li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .ai-progress li .dot {
+    width: 20px; height: 20px; border-radius: 50%; flex: 0 0 auto;
+    border: 2px solid var(--border); display: inline-flex; align-items: center; justify-content: center;
+    font-size: 10.5px; font-weight: 800;
+  }
+  .ai-progress li.active { color: var(--text); font-weight: 700; }
+  .ai-progress li.active .dot { border-color: var(--accent); color: var(--accent); animation: aiPulse 1s ease-in-out infinite; }
+  .ai-progress li.done { color: var(--ok); }
+  .ai-progress li.done .dot { border-color: var(--ok); background: var(--ok); color: #fff; }
+  .ai-progress li.error { color: var(--danger); font-weight: 700; }
+  .ai-progress li.error .dot { border-color: var(--danger); color: var(--danger); }
+  @keyframes aiPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+  #aiStatusText { margin-top: 8px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .ai-err {
+    display: none; margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+    border: 1.5px solid var(--danger); background: rgba(220, 38, 38, 0.08);
+    color: var(--danger); font-size: 13px; line-height: 1.5; font-weight: 600;
+  }
+  .ai-err a { color: var(--navy); text-decoration: underline; word-break: break-all; }
+
+  /* AI 1차 분석서 (인라인 리포트) */
+  .ai-report {
+    margin-top: 16px; border-radius: 16px; overflow: hidden;
+    border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow);
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .ai-report-head { padding: 16px 16px 14px; background: linear-gradient(135deg, #1e3a5f, #2b5a8c); color: #fff; }
+  .ai-report-head .ai-kicker { font-size: 11.5px; font-weight: 700; opacity: 0.92; letter-spacing: 0.01em; }
+  .ai-report-head h2 { margin: 4px 0 6px; font-size: 19px; letter-spacing: -0.01em; }
+  .ai-report-head .ai-ref { font-size: 11.5px; opacity: 0.88; line-height: 1.45; }
+  .ai-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  .ai-pill {
+    display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+    background: rgba(255, 255, 255, 0.16); color: #fff; border: 1px solid rgba(255, 255, 255, 0.38);
+  }
+  .ai-pill.ok { background: #047857; border-color: #047857; }
+  .ai-pill.mid { background: #b45309; border-color: #b45309; }
+  .ai-pill.low, .ai-pill.warn { background: #b91c1c; border-color: #b91c1c; }
+  .ai-pill.info { background: #1d4ed8; border-color: #1d4ed8; }
+  .ai-report-body { padding: 16px; display: grid; gap: 14px; }
+  .ai-alert {
+    padding: 11px 12px; border-radius: 11px; border: 1.5px solid var(--danger);
+    background: rgba(220, 38, 38, 0.08); font-size: 13px; line-height: 1.55; color: var(--text);
+  }
+  .ai-alert b { color: var(--danger); }
+  .ai-ratio-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+  .ai-ratio-nums { font-family: 'JetBrains Mono', monospace; font-size: 30px; font-weight: 800; line-height: 1; }
+  .ai-ratio-nums .a { color: var(--a-color); }
+  .ai-ratio-nums .b { color: var(--b-color); }
+  .ai-ratio-nums .colon { color: var(--muted); margin: 0 4px; font-size: 22px; }
+  .ai-ratio-bar {
+    display: flex; height: 18px; border-radius: 999px; overflow: hidden; margin-top: 8px;
+    background: var(--border);
+  }
+  .ai-ratio-bar .a { background: var(--a-color); transition: width 0.5s ease; }
+  .ai-ratio-bar .b { background: var(--b-color); transition: width 0.5s ease; }
+  .ai-ratio-type { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+  .ai-ratio-type b { color: var(--text); }
+  .ai-summary {
+    padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--navy);
+    background: var(--navy-soft);
+  }
+  .ai-sec-kicker { display: block; font-size: 11px; font-weight: 800; color: var(--navy); letter-spacing: 0.02em; margin-bottom: 4px; }
+  .ai-summary p { margin: 0; font-size: 14.5px; font-weight: 700; line-height: 1.55; }
+  .ai-sec { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); }
+  .ai-sec h3 { margin: 0 0 8px; font-size: 14px; font-weight: 800; }
+  .ai-sec h4 { margin: 10px 0 5px; font-size: 12.5px; font-weight: 800; color: var(--muted); }
+  .ai-sec ul, .ai-sec ol { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+  .ai-sec li + li { margin-top: 4px; }
+  .ai-sec.warn { border-color: #d97706; background: var(--accent-soft); }
+  .ai-sec.warn h3 { color: #92400e; }
+  .ai-timeline { list-style: none; padding-left: 0 !important; display: grid; gap: 8px; }
+  .ai-timeline li { display: flex; gap: 10px; align-items: flex-start; margin-top: 0 !important; }
+  .ai-timeline .t {
+    flex: 0 0 auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;
+    padding: 2px 6px; border-radius: 6px; background: var(--navy); color: #fff; margin-top: 1px;
+  }
+  .ai-timeline b { font-size: 13px; }
+  .ai-timeline p { margin: 1px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .ai-empty { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .ai-evidence-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+  .ai-check li { list-style: none; }
+  .ai-check { padding-left: 4px !important; }
+  .ai-check li::before { content: '☐ '; }
+  .ai-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ai-actions .btn { width: 100%; white-space: normal; }
+  .ai-actions .btn-primary { grid-column: 1 / -1; }
+  .ai-cta { padding: 14px; border-radius: 12px; border: 1.5px solid var(--navy); background: var(--navy-soft); }
+  .ai-cta-kicker { font-size: 11px; font-weight: 800; color: var(--navy); letter-spacing: 0.02em; }
+  .ai-cta-title { margin-top: 4px; font-size: 14px; font-weight: 800; line-height: 1.5; }
+  .ai-cta-sub { margin: 6px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .ai-foot { font-size: 11.5px; color: var(--muted); line-height: 1.6; padding-top: 4px; }
+
+  @media (max-width: 420px) {
+    .ai-actions { grid-template-columns: 1fr; }
+    .ai-ratio-nums { font-size: 26px; }
+  }
+  @media print {
+    body * { visibility: hidden !important; }
+    #aiReportCard { position: absolute !important; left: 0; top: 0; width: 100%; margin: 0; box-shadow: none; }
+    #aiReportCard, #aiReportCard * { visibility: visible !important; }
+    #aiReportCard .no-print { display: none !important; }
+    #aiReportCard .ai-report-body { gap: 10px; }
+    #aiReportCard .ai-sec, #aiReportCard .ai-summary, #aiReportCard .ai-alert { break-inside: avoid; page-break-inside: avoid; }
+    .ai-report-head { border-radius: 0; }
   }
 
 </style>
@@ -508,12 +666,14 @@
             </div>
           </div>
           <div class="media-preview" id="mediaPreviewA">
-            <video id="videoPlayerA" controls playsinline style="display:none;"></video>
+            <video id="videoPlayerA" controls playsinline muted preload="auto" style="display:none;"></video>
             <img id="imagePreviewA" class="snap-img" style="display:none;" alt="A차량 현장 사진">
             <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
               <button type="button" class="btn" id="snapBtnA" style="display:none;">📸 A차량 프레임 캡처</button>
             </div>
             <div class="snap-row" id="snapRowA"></div>
+            <div class="ai-strip-head" id="aiStripHeadA"><span>🤖 AI 판독용 장면 <b id="aiStripCountA">0</b>장</span><span class="ai-range-txt" id="aiStripRangeA"></span></div>
+            <div class="ai-strip" id="aiStripA"></div>
           </div>
         </div>
 
@@ -540,12 +700,14 @@
             </div>
           </div>
           <div class="media-preview" id="mediaPreviewB">
-            <video id="videoPlayerB" controls playsinline style="display:none;"></video>
+            <video id="videoPlayerB" controls playsinline muted preload="auto" style="display:none;"></video>
             <img id="imagePreviewB" class="snap-img" style="display:none;" alt="B차량 현장 사진">
             <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
               <button type="button" class="btn" id="snapBtnB" style="display:none;">📸 B차량 프레임 캡처</button>
             </div>
             <div class="snap-row" id="snapRowB"></div>
+            <div class="ai-strip-head" id="aiStripHeadB"><span>🤖 AI 판독용 장면 <b id="aiStripCountB">0</b>장</span><span class="ai-range-txt" id="aiStripRangeB"></span></div>
+            <div class="ai-strip" id="aiStripB"></div>
           </div>
         </div>
 
@@ -572,14 +734,59 @@
             </div>
           </div>
           <div class="photo-row" id="photoPreviews"></div>
+          <div class="upload-help" id="aiPhotosNote" style="margin-top:4px;"></div>
         </div>
       </div>
     </div>
       </div>
 
+      <!-- ===== AI 자동 판독 ===== -->
+      <div class="card ai-card" id="aiCard">
+        <div class="sec-title">2. AI 자동 판독 · 분석서 생성 <span class="step">AI</span></div>
+        <p class="summary-help">A·B 블랙박스 영상에서 사고 순간 장면을 기기 안에서 자동으로 뽑아, AI가 과실비율과 분석서를 작성합니다. 영상 원본은 휴대폰·PC 밖으로 나가지 않고, 추출된 장면 사진만 판독 서버로 전송됩니다.</p>
+
+        <div id="aiRangeBox" style="display:none; margin-top:10px;">
+          <label class="field-label" style="margin-top:0;">사고 순간 구간 조정 (선택) — 기본은 영상 전체</label>
+          <div class="ai-range" id="aiRangeRowA" hidden>
+            <div class="ai-range-title" style="color:#1d4ed8;">🎬 A차량 영상 구간</div>
+            <label>시작 <input type="range" id="aiStartA" min="0" max="10" step="0.1" value="0"><span class="ai-range-val" id="aiStartValA">00:00.0</span></label>
+            <label>끝 <input type="range" id="aiEndA" min="0" max="10" step="0.1" value="10"><span class="ai-range-val" id="aiEndValA">00:00.0</span></label>
+          </div>
+          <div class="ai-range" id="aiRangeRowB" hidden>
+            <div class="ai-range-title" style="color:#be123c;">🎥 B차량 영상 구간</div>
+            <label>시작 <input type="range" id="aiStartB" min="0" max="10" step="0.1" value="0"><span class="ai-range-val" id="aiStartValB">00:00.0</span></label>
+            <label>끝 <input type="range" id="aiEndB" min="0" max="10" step="0.1" value="10"><span class="ai-range-val" id="aiEndValB">00:00.0</span></label>
+          </div>
+          <div class="upload-help" style="margin-top:6px;">슬라이더를 놓으면 그 구간에서 장면을 다시 추출합니다. (최대 10장)</div>
+        </div>
+
+        <label class="field-label" for="aiNarrative" style="margin-top:14px;">사고 경위 · 의뢰인 진술</label>
+        <textarea id="aiNarrative" rows="3" placeholder="예: 눈길 1차로 직진 중 2차로 흰색 택시가 좌측으로 진로변경하여 비접촉 회피 사고 발생"></textarea>
+        <p class="upload-help">진술은 참고용입니다. 영상 장면과 다르면 화면에서 확인된 사실을 우선합니다.</p>
+
+        <button type="button" class="btn btn-primary full-btn ai-run-btn" id="aiRunBtn">✨ AI 자동 분석서 생성하기</button>
+
+        <div class="ai-notice" id="aiStaticNotice" style="display:none;">
+          ⚡ 지금 여는 <b>GitHub Pages 주소</b>는 정적 호스팅이라 AI 판독 서버가 없습니다. 실시간 AI 자동 판독은 아래 Vercel 주소에서 바로 동작합니다.<br>
+          <a id="aiLiveLink" href="https://traffic-fault-analyzer.vercel.app/" target="_blank" rel="noopener">https://traffic-fault-analyzer.vercel.app/</a>
+        </div>
+
+        <div class="ai-progress" id="aiProgress">
+          <ol>
+            <li data-step="1"><span class="dot">1</span><span>장면 추출 확인</span></li>
+            <li data-step="2"><span class="dot">2</span><span>AI 판독 중… (장면을 읽고 과실비율·근거를 정리합니다)</span></li>
+            <li data-step="3"><span class="dot">3</span><span>분석서 작성 완료</span></li>
+          </ol>
+          <div id="aiStatusText"></div>
+        </div>
+        <div class="ai-err" id="aiError"></div>
+      </div>
+
+      <div id="aiReportHost"></div>
+
       <div class="slot" data-slot="info">
     <div class="card" id="infoCard">
-      <div class="sec-title">2. 의뢰인 정보 · 발생 장소 <span class="step">STEP 02</span></div>
+      <div class="sec-title">3. 의뢰인 정보 · 발생 장소 <span class="step">STEP 03</span></div>
       <div class="row-2">
         <div>
           <label class="field-label" for="userNameInput">성함</label>
@@ -633,7 +840,7 @@
       </div>
 
     <div class="card" id="accidentAnalysisCard">
-      <div class="sec-title">3. 사고 유형 · 예상 과실비율 <span class="step">STEP 03</span></div>
+      <div class="sec-title">4. 사고 유형 · 예상 과실비율 <span class="step">STEP 04</span></div>
 
       <label class="field-label" for="typeSelect">사고 유형 선택 (손보협회 과실비율 도표 기준)</label>
       <select id="typeSelect"></select>
@@ -667,7 +874,7 @@
 
       <div class="slot" data-slot="summary">
         <div class="card" id="summaryCard">
-          <div class="sec-title">4. 진단 결과 요약 <span class="step" id="summaryTabTag">교통사고</span></div>
+          <div class="sec-title">5. 진단 결과 요약 <span class="step" id="summaryTabTag">교통사고</span></div>
           <p class="summary-help">지금까지 입력·체크한 내용을 한 번에 정리해 복사할 수 있습니다. 복사한 요약을 상담 시 그대로 보여 주세요.</p>
           <div class="actions-row">
             <button type="button" class="btn btn-primary" id="saveBtn">💾 사건 저장</button>
@@ -1416,6 +1623,7 @@ function bindMediaUploader(side) {
       vid.removeAttribute('src');
       snapBtn.style.display = 'none';
     }
+    onAiMediaLoaded(side, f, currentUrl);
   });
 
   removeBtn.addEventListener('click', () => {
@@ -1431,6 +1639,7 @@ function bindMediaUploader(side) {
     img.style.display = 'none';
     snapBtn.style.display = 'none';
     snapRow.innerHTML = '';
+    onAiMediaCleared(side);
     tag.textContent = '';
     preview.classList.remove('active');
     status.style.display = 'none';
@@ -1471,7 +1680,7 @@ function bindPhotoUploader() {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
     state.photos.forEach(p => URL.revokeObjectURL(p.url));
-    state.photos = files.map(f => ({ name: f.name, size: f.size, url: URL.createObjectURL(f) }));
+    state.photos = files.map(f => ({ name: f.name, size: f.size, url: URL.createObjectURL(f), file: f }));
     const totalBytes = state.photos.reduce((s, p) => s + p.size, 0);
     tag.textContent = state.photos.length === 1
       ? `${state.photos[0].name} · ${fmtSize(totalBytes)}`
@@ -1487,6 +1696,7 @@ function bindPhotoUploader() {
       row.appendChild(im);
     });
     showToast(`현장·파손 사진 ${state.photos.length}장을 첨부했어요.`);
+    prepareAiPhotos(state.photos.map(p => p.file).filter(Boolean));
   });
 
   el('removePhotoBtn').addEventListener('click', () => {
@@ -1497,6 +1707,9 @@ function bindPhotoUploader() {
     row.innerHTML = '';
     status.style.display = 'none';
     uploadBtn.style.display = 'flex';
+    AI_STATE.photos = [];
+    const pNote = el('aiPhotosNote');
+    if (pNote) pNote.textContent = '';
     showToast('현장·파손 사진 첨부를 삭제했어요.');
   });
 }
@@ -1684,7 +1897,12 @@ function saveCurrentCase(silent) {
 el('saveBtn').addEventListener('click', () => saveCurrentCase(false));
 
 function renderHistory() {
-  const keys = Object.keys(sessionStorage).filter(k => k.startsWith('case_')).sort().reverse();
+  const allKeys = Object.keys(sessionStorage).filter(k => k.startsWith('case_') || k.startsWith('ai_report_'));
+  const keys = allKeys.map(k => {
+    let ts = 0;
+    try { const o = JSON.parse(sessionStorage.getItem(k)); ts = o && o.savedAt ? Date.parse(o.savedAt) || 0 : 0; } catch (e) {}
+    return { k, ts: ts || Number(String(k).replace(/^[a-z_]+/, '')) || 0 };
+  }).sort((a, b) => b.ts - a.ts).map(x => x.k);
   el('savedCount').textContent = `${keys.length}건 (비공개)`;
   const box = el('historyList');
   if (!keys.length) {
@@ -1701,18 +1919,38 @@ function renderHistory() {
     const meta = document.createElement('div');
     meta.className = 'history-meta';
     const titleEl = document.createElement('strong');
-    const tabLabel = item.tabLabel || '교통사고';
-    const tabTag = item.tabLabel ? `[${item.tabLabel}] ` : '';
-    const isAccident = !item.tab || item.tab === 'accident';
-    const who = item.userName ? `[${item.userName}] ` : '';
-    titleEl.textContent = `${tabTag}${who}${item.addr}${isAccident ? ` · ${item.a}:${item.b}` : ''}`;
     const subEl = document.createElement('small');
-    const ins = item.insurer ? ` · ${item.insurer}` : '';
-    const fr = item.fraudCount ? ` · 보험사기 의심 ${item.fraudCount}건` : '';
-    const subBase = isAccident ? item.typeName : `${tabLabel} 진단`;
-    subEl.textContent = `${subBase}${ins} (${item.dt})${fr}`;
-    meta.appendChild(titleEl);
-    meta.appendChild(subEl);
+    const btnBox = document.createElement('div');
+    btnBox.style.cssText = 'display:flex; gap:5px; flex-shrink:0;';
+
+    if (k.startsWith('ai_report_') && item.kind === 'ai') {
+      const r = item.report || {};
+      const who = item.userName ? `[${item.userName}] ` : '';
+      titleEl.textContent = `[AI 1차 분석] ${who}A ${r.faultA}% : B ${r.faultB}%`;
+      subEl.textContent = `${r.accidentType || '교통사고'} · ${item.savedLabel || ''}`;
+      meta.appendChild(titleEl);
+      meta.appendChild(subEl);
+      const viewBtn = document.createElement('button');
+      viewBtn.type = 'button';
+      viewBtn.className = 'btn btn-ghost';
+      viewBtn.style.cssText = 'padding:5px 8px; font-size:12px;';
+      viewBtn.textContent = '보기';
+      viewBtn.addEventListener('click', () => viewAiReportFromHistory(k));
+      btnBox.appendChild(viewBtn);
+    } else {
+      const tabLabel = item.tabLabel || '교통사고';
+      const tabTag = item.tabLabel ? `[${item.tabLabel}] ` : '';
+      const isAccident = !item.tab || item.tab === 'accident';
+      const who = item.userName ? `[${item.userName}] ` : '';
+      titleEl.textContent = `${tabTag}${who}${item.addr}${isAccident ? ` · ${item.a}:${item.b}` : ''}`;
+      const ins = item.insurer ? ` · ${item.insurer}` : '';
+      const fr = item.fraudCount ? ` · 보험사기 의심 ${item.fraudCount}건` : '';
+      const subBase = isAccident ? item.typeName : `${tabLabel} 진단`;
+      subEl.textContent = `${subBase}${ins} (${item.dt})${fr}`;
+      meta.appendChild(titleEl);
+      meta.appendChild(subEl);
+    }
+
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'btn btn-ghost';
@@ -1723,8 +1961,9 @@ function renderHistory() {
       renderHistory();
       showToast('기록을 삭제했어요.');
     });
+    btnBox.appendChild(delBtn);
     row.appendChild(meta);
-    row.appendChild(delBtn);
+    row.appendChild(btnBox);
     box.appendChild(row);
   });
 }
@@ -1769,8 +2008,722 @@ function initTabs() {
   switchTab(TABS.includes(savedTab) ? savedTab : 'accident');
 }
 
+/* ===================== AI 자동 판독 (장면 추출 → /api/analyze → 인라인 분석서) ===================== */
+const AI_STATE = {
+  media: {
+    A: { url: '', isVideo: false, duration: 0, gen: 0 },
+    B: { url: '', isVideo: false, duration: 0, gen: 0 }
+  },
+  frames: { A: [], B: [] },
+  photos: [],
+  pending: {},
+  busy: false,
+  report: null,
+  meta: null,
+  evidence: null
+};
+const AI_LIVE_URL = 'https://traffic-fault-analyzer.vercel.app/';
+const AI_API_URL = '/api/analyze';
+const AI_MAX_FRAMES = 10;
+const AI_MAX_WIDTH = 960;
+const AI_JPEG_QUALITY = 0.72;
+const AI_PAYLOAD_BUDGET = 3.4 * 1024 * 1024;
+const AI_IS_STATIC_HOST = location.protocol === 'file:' || /\.github\.io$/i.test(location.hostname);
+const aiTimers = { A: 0, B: 0 };
+let aiTypeTouched = false;
+let aiPhotoGen = 0;
+
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function aiFmtTs(sec) {
+  const v = Math.max(0, Number(sec) || 0);
+  const m = Math.floor(v / 60);
+  const s = v - m * 60;
+  return String(m).padStart(2, '0') + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
+}
+
+function aiFmtDateTime(d) {
+  const p = n => String(n).padStart(2, '0');
+  const dt = d instanceof Date ? d : new Date(d);
+  if (isNaN(dt.getTime())) return '';
+  return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate()) + ' ' + p(dt.getHours()) + ':' + p(dt.getMinutes());
+}
+
+function aiSeek(video, t) {
+  return new Promise(resolve => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      video.removeEventListener('seeked', done);
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, 3500);
+    video.addEventListener('seeked', done);
+    try { video.currentTime = t; } catch (e) { done(); }
+  });
+}
+
+function aiGrab(video, maxWidth, quality) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return '';
+  const scale = Math.min(1, maxWidth / vw);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(vw * scale));
+  c.height = Math.max(1, Math.round(vh * scale));
+  c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', quality);
+}
+
+function aiFileToJpeg(file, maxWidth, quality) {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+        const scale = Math.min(1, maxWidth / w);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * scale));
+        c.height = Math.max(1, Math.round(h * scale));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', quality));
+      } catch (e) { resolve(''); }
+      URL.revokeObjectURL(url);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+    im.src = url;
+  });
+}
+
+function aiReencode(dataUrl, maxWidth, quality) {
+  return new Promise(resolve => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+        const scale = Math.min(1, maxWidth / w);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * scale));
+        c.height = Math.max(1, Math.round(h * scale));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', quality));
+      } catch (e) { resolve(dataUrl); }
+    };
+    im.onerror = () => resolve(dataUrl);
+    im.src = dataUrl;
+  });
+}
+
+function aiResolveDuration(vid) {
+  return new Promise(resolve => {
+    if (isFinite(vid.duration) && vid.duration > 0) return resolve(vid.duration);
+    let done = false;
+    const read = () => {
+      if (isFinite(vid.duration) && vid.duration > 0) return vid.duration;
+      try {
+        if (vid.seekable && vid.seekable.length) {
+          const e0 = vid.seekable.end(0);
+          if (isFinite(e0) && e0 > 0) return e0;
+        }
+      } catch (e) {}
+      return 0;
+    };
+    const finish = d => {
+      if (done) return;
+      done = true;
+      vid.removeEventListener('durationchange', onChange);
+      try { vid.currentTime = 0; } catch (e) {}
+      resolve(d);
+    };
+    const onChange = () => { const d = read(); if (d) finish(d); };
+    vid.addEventListener('durationchange', onChange);
+    try { vid.currentTime = 1e7; } catch (e) {}
+    setTimeout(() => finish(read()), 1800);
+  });
+}
+
+function updateAiRange(side) {
+  const s = el('aiStart' + side), en = el('aiEnd' + side);
+  if (!s || !en) return { start: 0, end: 0 };
+  let sv = parseFloat(s.value) || 0;
+  let ev = parseFloat(en.value) || 0;
+  const max = parseFloat(en.max) || ev;
+  if (sv > max) { sv = max; s.value = sv; }
+  if (ev < sv + 0.3) { ev = Math.min(max, sv + 0.3); en.value = ev; }
+  el('aiStartVal' + side).textContent = aiFmtTs(sv);
+  el('aiEndVal' + side).textContent = aiFmtTs(ev);
+  return { start: sv, end: ev };
+}
+
+function showAiRanges() {
+  const any = AI_STATE.media.A.isVideo || AI_STATE.media.B.isVideo;
+  el('aiRangeBox').style.display = any ? 'block' : 'none';
+  el('aiRangeRowA').hidden = !AI_STATE.media.A.isVideo;
+  el('aiRangeRowB').hidden = !AI_STATE.media.B.isVideo;
+}
+
+function setAiStripNote(side, text) {
+  const head = el('aiStripHead' + side);
+  if (head) head.style.display = 'flex';
+  el('aiStripRange' + side).textContent = text;
+}
+
+function renderAiStrip(side, rangeText) {
+  const strip = el('aiStrip' + side);
+  const head = el('aiStripHead' + side);
+  const frames = (AI_STATE.frames[side] || []).slice();
+  if (!strip) return;
+  if (head) head.style.display = frames.length ? 'flex' : 'none';
+  el('aiStripCount' + side).textContent = frames.length;
+  el('aiStripRange' + side).textContent = rangeText || (frames.length ? 'AI 전송용 장면' : '');
+  strip.innerHTML = frames.map((f, i) => '<div class="ai-thumb"><img src="' + f.dataUrl + '" alt="장면 ' + (i + 1) + '"><span>' + escHtml(f.timestamp) + '</span></div>').join('');
+}
+
+function onAiMediaLoaded(side, file, url) {
+  const m = AI_STATE.media[side];
+  m.url = url;
+  m.isVideo = !!file.type.startsWith('video/');
+  m.duration = 0;
+  m.gen += 1;
+  const gen = m.gen;
+  AI_STATE.frames[side] = [];
+  renderAiStrip(side, m.isVideo ? '장면 추출 준비 중…' : '사진 준비 중…');
+  showAiRanges();
+
+  if (!m.isVideo) {
+    const p = aiFileToJpeg(file, AI_MAX_WIDTH, AI_JPEG_QUALITY).then(dataUrl => {
+      if (m.gen !== gen) return;
+      if (dataUrl) AI_STATE.frames[side] = [{ timestamp: '사진', t: 0, dataUrl: dataUrl }];
+      renderAiStrip(side, AI_STATE.frames[side].length ? '사진 1장 (장면 대용)' : '');
+    });
+    AI_STATE.pending[side] = p.catch(() => {}).finally(() => { if (AI_STATE.pending[side] === p) AI_STATE.pending[side] = null; });
+    return;
+  }
+
+  const vid = el('videoPlayer' + side);
+  if (!vid) return;
+  let started = false;
+  const begin = async () => {
+    if (started || m.gen !== gen) return;
+    started = true;
+    let dur = isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 0;
+    if (!dur) dur = await aiResolveDuration(vid);
+    if (m.gen !== gen) return;
+    if (!dur || !isFinite(dur)) { renderAiStrip(side, '영상 길이를 읽지 못했어요'); return; }
+    m.duration = dur;
+    const s = el('aiStart' + side), en = el('aiEnd' + side);
+    s.max = dur; s.value = 0;
+    en.max = dur; en.value = dur;
+    updateAiRange(side);
+    showAiRanges();
+    scheduleAiExtract(side);
+  };
+  if (vid.readyState >= 1) begin();
+  else {
+    vid.addEventListener('loadedmetadata', begin, { once: true });
+    setTimeout(begin, 1500);
+  }
+}
+
+function onAiMediaCleared(side) {
+  const m = AI_STATE.media[side];
+  m.url = ''; m.isVideo = false; m.duration = 0; m.gen += 1;
+  clearTimeout(aiTimers[side]);
+  AI_STATE.pending[side] = null;
+  AI_STATE.frames[side] = [];
+  renderAiStrip(side);
+  const row = el('aiRangeRow' + side);
+  if (row) row.hidden = true;
+  showAiRanges();
+}
+
+function scheduleAiExtract(side) {
+  clearTimeout(aiTimers[side]);
+  aiTimers[side] = setTimeout(() => {
+    const p = extractAiFrames(side).catch(() => {}).finally(() => { if (AI_STATE.pending[side] === p) AI_STATE.pending[side] = null; });
+    AI_STATE.pending[side] = p;
+  }, 220);
+}
+
+async function extractAiFrames(side) {
+  const m = AI_STATE.media[side];
+  const vid = el('videoPlayer' + side);
+  if (!m.isVideo || !m.url || !vid) return;
+  const gen = m.gen;
+  const dur = m.duration || (isFinite(vid.duration) ? vid.duration : 0);
+  if (!dur) return;
+  const r = updateAiRange(side);
+  let start = Math.max(0, r.start);
+  let end = Math.min(dur, r.end);
+  if (end - start < 0.3) end = Math.min(dur, start + 0.3);
+  const span = Math.max(0.1, end - start);
+  const count = Math.max(4, Math.min(AI_MAX_FRAMES, Math.round(span / 1.2) + 2));
+  setAiStripNote(side, '장면 추출 중…');
+  try { vid.pause(); } catch (e) {}
+  const frames = [];
+  for (let i = 0; i < count; i++) {
+    const t = count === 1 ? start : start + (span * i / (count - 1));
+    const tt = Math.min(Math.max(start, end - 0.05), Math.max(start, t));
+    await aiSeek(vid, tt);
+    if (AI_STATE.media[side].gen !== gen) return;
+    let dataUrl = '';
+    try { dataUrl = aiGrab(vid, AI_MAX_WIDTH, AI_JPEG_QUALITY); } catch (e) { dataUrl = ''; }
+    if (dataUrl) frames.push({ timestamp: aiFmtTs(tt), t: tt, dataUrl: dataUrl });
+  }
+  if (AI_STATE.media[side].gen !== gen) return;
+  try { vid.currentTime = start; } catch (e) {}
+  AI_STATE.frames[side] = frames;
+  renderAiStrip(side, aiFmtTs(start) + ' ~ ' + aiFmtTs(end));
+}
+
+async function prepareAiPhotos(files) {
+  const gen = ++aiPhotoGen;
+  AI_STATE.photos = [];
+  const note = el('aiPhotosNote');
+  if (note) note.textContent = files.length ? 'AI 전송용 사진 준비 중…' : '';
+  const list = files.slice(0, 4);
+  for (let i = 0; i < list.length; i++) {
+    const dataUrl = await aiFileToJpeg(list[i], AI_MAX_WIDTH, AI_JPEG_QUALITY);
+    if (gen !== aiPhotoGen) return;
+    if (dataUrl) AI_STATE.photos.push({ label: '현장·파손 사진 ' + (i + 1), dataUrl: dataUrl });
+  }
+  if (note) note.textContent = AI_STATE.photos.length ? ('현장·파손 사진 ' + AI_STATE.photos.length + '장이 AI 판독용으로 준비됐어요.') : '';
+}
+
+function aiBuildHints() {
+  const t = ACCIDENT_TYPES.find(x => x.id === state.typeId);
+  const parts = [];
+  if (el('addrInput').value.trim()) parts.push('주소: ' + el('addrInput').value.trim());
+  if (el('landmarkInput').value.trim()) parts.push('주변 건물: ' + el('landmarkInput').value.trim());
+  if (el('roadInput').value) parts.push('도로 환경: ' + el('roadInput').value);
+  if (el('memoInput').value.trim()) parts.push('현장 메모: ' + el('memoInput').value.trim());
+  return { accidentTypeHint: aiTypeTouched && t ? t.name : '', placeHint: parts.join(' / ') };
+}
+
+function aiPickEven(arr, n) {
+  if (arr.length <= n) return arr.slice();
+  if (n <= 1) return arr.slice(0, 1);
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(arr[Math.round(i * (arr.length - 1) / (n - 1))]);
+  return out;
+}
+
+async function aiBuildPayload(aFrames, bFrames, photos, narrative, hints) {
+  let cur = {
+    aFrames: aFrames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
+    bFrames: bFrames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
+    photos: photos.map(p => ({ label: p.label, dataUrl: p.dataUrl }))
+  };
+  const sizeOf = c => JSON.stringify({ aFrames: c.aFrames, bFrames: c.bFrames, photos: c.photos, narrative: narrative, accidentTypeHint: hints.accidentTypeHint, placeHint: hints.placeHint }).length;
+  const mapAll = async (c, maxW, q) => ({
+    aFrames: await Promise.all(c.aFrames.map(async f => ({ timestamp: f.timestamp, dataUrl: await aiReencode(f.dataUrl, maxW, q) }))),
+    bFrames: await Promise.all(c.bFrames.map(async f => ({ timestamp: f.timestamp, dataUrl: await aiReencode(f.dataUrl, maxW, q) }))),
+    photos: await Promise.all(c.photos.map(async p => ({ label: p.label, dataUrl: await aiReencode(p.dataUrl, maxW, q) })))
+  });
+  if (sizeOf(cur) > AI_PAYLOAD_BUDGET) {
+    const steps = [[960, 0.58], [800, 0.5], [640, 0.45], [480, 0.4]];
+    for (let i = 0; i < steps.length; i++) {
+      cur = await mapAll(cur, steps[i][0], steps[i][1]);
+      if (sizeOf(cur) <= AI_PAYLOAD_BUDGET) break;
+    }
+  }
+  let n = 7;
+  while (sizeOf(cur) > AI_PAYLOAD_BUDGET && n >= 3) {
+    cur = {
+      aFrames: aiPickEven(cur.aFrames, Math.min(cur.aFrames.length, n)),
+      bFrames: aiPickEven(cur.bFrames, Math.min(cur.bFrames.length, n)),
+      photos: cur.photos.slice(0, 4)
+    };
+    n -= 1;
+  }
+  return {
+    aFrames: cur.aFrames,
+    bFrames: cur.bFrames,
+    photos: cur.photos,
+    narrative: narrative,
+    accidentTypeHint: hints.accidentTypeHint,
+    placeHint: hints.placeHint
+  };
+}
+
+function aiSetStep(active, done, message, isError) {
+  const box = el('aiProgress');
+  box.style.display = 'block';
+  box.querySelectorAll('li').forEach(li => {
+    const n = Number(li.dataset.step);
+    li.classList.toggle('done', (n < active) || (n === active && !!done));
+    li.classList.toggle('active', n === active && !done && !isError);
+    li.classList.toggle('error', !!isError && n === active);
+  });
+  if (message != null) el('aiStatusText').textContent = message;
+}
+
+function showAiError(msg, withLink) {
+  const box = el('aiError');
+  box.style.display = 'block';
+  if (withLink) {
+    box.innerHTML = '⚠ ' + escHtml(msg) + '<br><a href="' + AI_LIVE_URL + '" target="_blank" rel="noopener">' + AI_LIVE_URL + '</a>';
+  } else {
+    box.textContent = '⚠ ' + msg;
+  }
+  try { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+}
+
+async function aiRequest(payload) {
+  let res;
+  try {
+    res = await fetch(AI_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {
+    const err = new Error('AI 판독 서버에 연결하지 못했습니다. 네트워크를 확인하거나 잠시 후 다시 시도해 주세요.');
+    err.network = true;
+    throw err;
+  }
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  let data = null;
+  if (ct.indexOf('application/json') >= 0) {
+    try { data = await res.json(); } catch (e) { data = null; }
+  }
+  if (!data) {
+    const err = new Error('이 주소에서는 AI 판독 서버(/api/analyze)를 찾지 못했습니다. 실시간 AI 판독은 Vercel 주소에서 이용하실 수 있어요.');
+    err.staticHost = true;
+    throw err;
+  }
+  if (!res.ok || !data.ok) {
+    const err = new Error(data.error || ('AI 판독에 실패했습니다. (HTTP ' + res.status + ')'));
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+async function runAiAnalysis() {
+  if (AI_STATE.busy) return;
+  if (AI_IS_STATIC_HOST) {
+    el('aiStaticNotice').style.display = 'block';
+    try { el('aiStaticNotice').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    showToast('이 주소는 정적 버전입니다. Vercel 주소에서 AI 판독이 동작해요.');
+    return;
+  }
+  const btn = el('aiRunBtn');
+  const narrative = el('aiNarrative').value.trim();
+
+  AI_STATE.busy = true;
+  el('aiError').style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'AI가 판독 중입니다…';
+  aiSetStep(1, false, '장면 추출을 마무리하는 중…');
+
+  try {
+    const waiting = Object.keys(AI_STATE.pending).map(k => AI_STATE.pending[k]).filter(Boolean);
+    if (waiting.length) {
+      try { await Promise.all(waiting); } catch (e) {}
+    }
+    // 대기 중 새 추출이 걸려 있으면 한 번 더 기다림
+    const waiting2 = Object.keys(AI_STATE.pending).map(k => AI_STATE.pending[k]).filter(Boolean);
+    if (waiting2.length) { try { await Promise.all(waiting2); } catch (e) {} }
+
+    const aFrames = AI_STATE.frames.A || [];
+    const bFrames = AI_STATE.frames.B || [];
+    const photos = AI_STATE.photos || [];
+    if (!aFrames.length && !bFrames.length && !photos.length && narrative.length < 10) {
+      AI_STATE.busy = false;
+      btn.disabled = false;
+      btn.textContent = '✨ AI 자동 분석서 생성하기';
+      el('aiProgress').style.display = 'none';
+      showToast('A차량 블랙박스 영상을 올리거나 사고 경위를 10자 이상 적어 주세요.');
+      return;
+    }
+
+    aiSetStep(1, true, '장면 확인 완료 · A ' + aFrames.length + '장 · B ' + bFrames.length + '장 · 사진 ' + photos.length + '장');
+    const hints = aiBuildHints();
+    const payload = await aiBuildPayload(aFrames, bFrames, photos, narrative, hints);
+    aiSetStep(2, false, 'AI 판독 중… (전송 장면 ' + (payload.aFrames.length + payload.bFrames.length + payload.photos.length) + '장)');
+
+    const data = await aiRequest(payload);
+    aiSetStep(3, true, '분석서 작성 완료 · ' + aiFmtDateTime(new Date()));
+    AI_STATE.report = data.report;
+    AI_STATE.meta = data.meta || {};
+    AI_STATE.evidence = {
+      a: payload.aFrames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
+      b: payload.bFrames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
+      photos: payload.photos.map(p => ({ timestamp: p.label, dataUrl: p.dataUrl }))
+    };
+    renderAiReport(data.report, AI_STATE.meta, AI_STATE.evidence);
+    saveAiReportHistory(data.report, AI_STATE.meta, AI_STATE.evidence);
+    showToast('AI 1차 분석서가 생성되었습니다.');
+  } catch (err) {
+    const msg = (err && err.message) ? err.message : 'AI 판독 중 오류가 발생했습니다.';
+    showAiError(msg, !!(err && (err.staticHost || err.network)));
+    aiSetStep(2, false, '판독 실패 — 잠시 후 다시 시도해 주세요', true);
+  } finally {
+    AI_STATE.busy = false;
+    btn.disabled = false;
+    btn.textContent = '✨ AI 자동 분석서 생성하기';
+  }
+}
+
+function aiEvidenceHtml(evidence) {
+  if (!evidence) return '';
+  const rows = [];
+  if (evidence.a && evidence.a.length) rows.push({ label: 'A차량 (본인·기준) 블랙박스 장면', frames: evidence.a });
+  if (evidence.b && evidence.b.length) rows.push({ label: 'B차량 (상대) 블랙박스 장면', frames: evidence.b });
+  if (evidence.photos && evidence.photos.length) rows.push({ label: '현장·파손 사진', frames: evidence.photos });
+  if (!rows.length) return '';
+  return '<section class="ai-sec"><h3>🖼 판독에 사용된 장면</h3>' + rows.map(r =>
+    '<h4>' + escHtml(r.label) + ' · ' + r.frames.length + '장</h4><div class="ai-evidence-strip">' +
+    r.frames.map(f => '<div class="ai-thumb"><img src="' + f.dataUrl + '" alt="' + escHtml(f.timestamp) + '"><span>' + escHtml(f.timestamp) + '</span></div>').join('') +
+    '</div>'
+  ).join('') + '</section>';
+}
+
+function renderAiReport(r, meta, evidence) {
+  const host = el('aiReportHost');
+  if (!host || !r) return;
+  meta = meta || {};
+  const frames = meta.frames || { a: 0, b: 0, photos: 0 };
+  const sic = r.sameIncidentCheck || { verdict: '확인 불가', note: '' };
+  const confClass = r.confidence === '높음' ? 'ok' : (r.confidence === '낮음' ? 'low' : 'mid');
+  const contactClass = r.contactStatus === '접촉 확인' ? 'info' : (r.contactStatus === '비접촉 정황' ? 'info' : 'warn');
+  const sicClass = sic.verdict === '일치' ? 'ok' : (sic.verdict === '불일치 가능' ? 'warn' : '');
+  const gen = meta.generatedAt ? new Date(meta.generatedAt) : new Date();
+  const genStr = aiFmtDateTime(gen);
+  const timeline = Array.isArray(r.timeline) ? r.timeline : [];
+  const keyEvidence = Array.isArray(r.keyEvidence) ? r.keyEvidence : [];
+  const legalBasis = Array.isArray(r.legalBasis) ? r.legalBasis : [];
+  const unverified = Array.isArray(r.unverifiedPoints) ? r.unverifiedPoints : [];
+  const checklist = Array.isArray(r.expertChecklist) ? r.expertChecklist : [];
+
+  const listHtml = (arr, cls, empty) => arr.length
+    ? '<ul' + (cls ? ' class="' + cls + '"' : '') + '>' + arr.map(x => '<li>' + escHtml(x) + '</li>').join('') + '</ul>'
+    : '<p class="ai-empty">' + escHtml(empty || '해당 항목이 없습니다.') + '</p>';
+
+  host.innerHTML =
+    '<div class="ai-report" id="aiReportCard">' +
+      '<div class="ai-report-head">' +
+        '<div class="ai-kicker">참고용 AI 1차 분석 · 법적 효력 없는 참고 추정치</div>' +
+        '<h2>교통사고 과실비율 AI 1차 분석서</h2>' +
+        '<div class="ai-ref">' + escHtml(genStr) + ' 생성 · ' + escHtml(meta.model || 'AI 모델') +
+          ' · 장면 A ' + (frames.a || 0) + ' / B ' + (frames.b || 0) + ' / 사진 ' + (frames.photos || 0) +
+          (meta.fallbackUsed ? ' · 대체 모델 사용' : '') + '</div>' +
+        '<div class="ai-badges">' +
+          '<span class="ai-pill">참고용 AI 1차 분석</span>' +
+          '<span class="ai-pill ' + confClass + '">신뢰도 ' + escHtml(r.confidence) + '</span>' +
+          '<span class="ai-pill ' + contactClass + '">' + escHtml(r.contactStatus) + '</span>' +
+          '<span class="ai-pill ' + sicClass + '">A·B 동일사고: ' + escHtml(sic.verdict) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ai-report-body">' +
+        (sic.verdict === '불일치 가능' ? '<div class="ai-alert"><b>⚠ A차량·B차량 프레임 불일치 가능</b> — 두 영상이 서로 다른 사고일 수 있습니다. 같은 사고 영상인지 다시 확인해 주세요.' + (sic.note ? '<br>' + escHtml(sic.note) : '') + '</div>' : '') +
+        '<div class="ai-ratio">' +
+          '<div class="ai-ratio-top">' +
+            '<div class="party-box"><span class="party-name">A차량 (본인·기준)</span></div>' +
+            '<div class="ai-ratio-nums"><span class="a">' + r.faultA + '%</span><span class="colon">:</span><span class="b">' + r.faultB + '%</span></div>' +
+            '<div class="party-box right"><span class="party-name">B차량 (상대)</span></div>' +
+          '</div>' +
+          '<div class="ai-ratio-bar"><div class="a" style="width:' + r.faultA + '%"></div><div class="b" style="width:' + r.faultB + '%"></div></div>' +
+          '<div class="ai-ratio-type">예상 사고 유형 · <b>' + escHtml(r.accidentType) + '</b>' +
+            (sic.verdict === '확인 불가' && sic.note ? ' · <span>A·B 동일사고 ' + escHtml(sic.verdict) + ' (' + escHtml(sic.note) + ')</span>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="ai-summary"><span class="ai-sec-kicker">한 줄 결론</span><p>' + escHtml(r.summary) + '</p></div>' +
+        aiEvidenceHtml(evidence) +
+        '<section class="ai-sec"><h3>🕒 시각적 근거 · 타임라인</h3>' +
+          (timeline.length
+            ? '<ol class="ai-timeline">' + timeline.map(t => '<li><span class="t">' + escHtml(t.time) + '</span><div><b>' + escHtml(t.label) + '</b><p>' + escHtml(t.detail) + '</p></div></li>').join('') + '</ol>'
+            : '<p class="ai-empty">타임라인 정보가 없습니다.</p>') +
+          '<h4>화면에서 확인된 사실</h4>' + listHtml(keyEvidence, '', '확인된 근거가 없습니다.') +
+        '</section>' +
+        '<section class="ai-sec"><h3>⚖️ 관련 법령 · 기준</h3>' + listHtml(legalBasis, '', '관련 법령 정보가 없습니다.') + '</section>' +
+        '<section class="ai-sec warn"><h3>🔎 미확인 · 주의 사항</h3>' + listHtml(unverified, '', '기재된 미확인 사항이 없습니다.') + '</section>' +
+        '<section class="ai-sec"><h3>✅ 전문가 검증 체크리스트</h3>' + listHtml(checklist, 'ai-check', '체크리스트가 없습니다.') + '</section>' +
+        '<div class="ai-actions no-print">' +
+          '<button type="button" class="btn btn-primary" id="aiCopyBtn">📋 분석서 복사하기</button>' +
+          '<button type="button" class="btn" id="aiPrintBtn">🖨 인쇄 / PDF 저장</button>' +
+          '<button type="button" class="btn" id="aiApplyBtn">🧮 수동 계산기에 유형 반영</button>' +
+        '</div>' +
+        '<p class="upload-help no-print" style="margin:0;">AI 결과(' + r.faultA + ':' + r.faultB + ')는 참고값입니다. 수동 계산기는 고른 유형·가감 항목 기준으로 다시 계산합니다.</p>' +
+        '<div class="ai-cta no-print">' +
+          '<div class="ai-cta-kicker">전문가 검수 · 의뢰</div>' +
+          '<div class="ai-cta-title">도로교통사고감정사 배영근 직접 검수 · 의견서 / 손해사정 · 소송 상담 (010-5248-7014)</div>' +
+          '<p class="ai-cta-sub">AI 1차 분석은 참고용입니다. 보험사·법원 제출용 의견서와 손해사정·소송 상담은 교통사고감정사가 직접 검수합니다.</p>' +
+          '<div class="btn-stack">' +
+            '<a class="btn btn-primary" href="tel:010-5248-7014">전화 상담 · 010-5248-7014</a>' +
+            '<button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ai-foot">※ 본 분석서는 「참고용 AI 1차 분석」이며 법적 효력이 있는 감정서가 아닙니다. 보험사·경찰·법원의 최종 판단과 다를 수 있습니다. 정확한 과실 판단은 교통사고감정사의 검수를 받으세요.<br>문의 · 도로교통사고감정사 배영근 010-5248-7014 · jabezbae@naver.com</div>' +
+      '</div>' +
+    '</div>';
+
+  el('aiCopyBtn').addEventListener('click', () => {
+    const text = buildAiReportText(r, meta);
+    const ok = fallbackCopy(text);
+    showToast(ok ? '📋 AI 1차 분석서를 복사했어요. 카카오톡·문자·메일에 붙여넣을 수 있어요.' : '복사가 안 됐어요. 화면의 분석서를 길게 눌러 복사해 주세요.');
+  });
+  el('aiPrintBtn').addEventListener('click', () => { window.print(); });
+  el('aiApplyBtn').addEventListener('click', () => { applyAiToCalculator(); });
+  const mailBtn = host.querySelector('.copy-email-btn');
+  if (mailBtn) {
+    mailBtn.addEventListener('click', () => {
+      const email = mailBtn.dataset.email || 'jabezbae@naver.com';
+      copyEmailToClipboard(email, ok => {
+        mailBtn.classList.toggle('is-copied', ok);
+        mailBtn.textContent = ok ? EMAIL_COPIED_LABEL : EMAIL_COPY_FAIL_LABEL;
+        if (!ok) showEmailFallback(mailBtn, email);
+        showToast(ok ? '이메일 주소를 복사했어요. 메일 앱에 붙여넣어 주세요.' : '아래 이메일 주소를 길게 눌러 복사해 주세요.');
+        clearTimeout(mailBtn._copyTimer);
+        mailBtn._copyTimer = setTimeout(() => {
+          mailBtn.classList.remove('is-copied');
+          mailBtn.textContent = EMAIL_COPY_LABEL;
+        }, 2000);
+      });
+    });
+  }
+  try { host.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+}
+
+function buildAiReportText(r, meta) {
+  meta = meta || {};
+  const frames = meta.frames || { a: 0, b: 0, photos: 0 };
+  const sic = r.sameIncidentCheck || { verdict: '확인 불가', note: '' };
+  const lines = [];
+  lines.push('[교통사고 과실비율 AI 1차 분석서 · 참고용]');
+  lines.push('※ 본 분석은 참고용 AI 1차 분석이며 법적 효력이 있는 감정서가 아닙니다.');
+  lines.push('- 생성: ' + aiFmtDateTime(meta.generatedAt || new Date()) + ' / 모델: ' + (meta.model || 'AI 모델'));
+  lines.push('- 판독 장면: A ' + (frames.a || 0) + '장 / B ' + (frames.b || 0) + '장 / 현장·파손 사진 ' + (frames.photos || 0) + '장');
+  lines.push('- 예상 사고 유형: ' + r.accidentType);
+  lines.push('- 예상 과실비율: A차량(본인·기준) ' + r.faultA + '% : B차량(상대) ' + r.faultB + '%');
+  lines.push('- 신뢰도: ' + r.confidence + ' / 접촉 상태: ' + r.contactStatus + ' / A·B 동일사고: ' + sic.verdict + (sic.note ? ' (' + sic.note + ')' : ''));
+  lines.push('');
+  lines.push('[한 줄 결론]');
+  lines.push(r.summary);
+  lines.push('');
+  lines.push('[시각적 근거 · 타임라인]');
+  (r.timeline || []).forEach(t => lines.push('  - ' + t.time + ' ' + (t.label ? '[' + t.label + '] ' : '') + t.detail));
+  (r.keyEvidence || []).forEach(e => lines.push('  · ' + e));
+  lines.push('');
+  lines.push('[관련 법령 · 기준]');
+  (r.legalBasis || []).forEach(e => lines.push('  - ' + e));
+  lines.push('');
+  lines.push('[미확인 · 주의 사항]');
+  (r.unverifiedPoints || []).forEach(e => lines.push('  - ' + e));
+  lines.push('');
+  lines.push('[전문가 검증 체크리스트]');
+  (r.expertChecklist || []).forEach(e => lines.push('  ☐ ' + e));
+  lines.push('');
+  lines.push('도로교통사고감정사 배영근 직접 검수 · 의견서 / 손해사정 · 소송 상담 (010-5248-7014) · jabezbae@naver.com');
+  return lines.join('\n');
+}
+
+const AI_TO_TYPE = [
+  [/동시[^\n]{0,6}(진로|차로|차선)/, 'lane_both'],
+  [/진로변경|차로변경|차선변경|차로 변경|차선 변경|끼어들기|칼치기/, 'lane_change'],
+  [/추돌|후방|후행/, 'rear_end'],
+  [/중앙선/, 'center_line'],
+  [/신호\s*위반/, 'cross_sigviol'],
+  [/좌회전/, 'cross_left'],
+  [/우회전/, 'cross_right'],
+  [/황색/, 'cross_yellow'],
+  [/회전교차로/, 'roundabout'],
+  [/교차로/, 'cross_nosig'],
+  [/횡단보도/, 'crosswalk_red'],
+  [/무단횡단/, 'jaywalk'],
+  [/자전거/, 'car_bike'],
+  [/이륜|킥보드|전동|PM/, 'car_pm_moto'],
+  [/유턴/, 'uturn'],
+  [/주차장|출차/, 'parking_exit'],
+  [/후진/, 'reverse_both'],
+  [/낙하물/, 'falling_cargo'],
+  [/개문|문\s*열림/, 'door_open'],
+  [/합류|램프/, 'merge_ramp'],
+  [/역주행/, 'wrong_way'],
+  [/앞지르기|추월/, 'overtake'],
+  [/보복/, 'retaliate_block'],
+  [/난폭/, 'reckless_cut']
+];
+
+function applyAiToCalculator() {
+  const r = AI_STATE.report;
+  if (!r) return;
+  const text = (r.accidentType || '') + ' ' + (r.summary || '');
+  let hit = null;
+  for (let i = 0; i < AI_TO_TYPE.length; i++) {
+    const re = AI_TO_TYPE[i][0], id = AI_TO_TYPE[i][1];
+    if (re.test(text) && ACCIDENT_TYPES.some(t => t.id === id)) { hit = id; break; }
+  }
+  if (hit) {
+    state.typeId = hit;
+    el('typeSelect').value = hit;
+    aiTypeTouched = true;
+    state.mods.clear();
+    document.querySelectorAll('#modChips .chip').forEach(b => b.classList.remove('on'));
+    renderRatio();
+    const t = ACCIDENT_TYPES.find(x => x.id === hit);
+    showToast('수동 계산기에 "' + t.name + '" 유형을 반영했어요. 가감 항목을 눌러 조정하세요.');
+  } else {
+    showToast('수동 계산기에서 가장 가까운 유형을 직접 골라 주세요.');
+  }
+  try { el('accidentAnalysisCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+}
+
+function saveAiReportHistory(report, meta, evidence) {
+  try {
+    const key = 'ai_report_' + Date.now();
+    const rec = {
+      kind: 'ai',
+      savedAt: new Date().toISOString(),
+      savedLabel: aiFmtDateTime(new Date()),
+      userName: el('userNameInput').value.trim(),
+      report: report,
+      meta: { model: meta.model, generatedAt: meta.generatedAt, frames: meta.frames, fallbackUsed: meta.fallbackUsed, confidence: report.confidence },
+      evidence: evidence ? { a: evidence.a.map(f => f.timestamp), b: evidence.b.map(f => f.timestamp), photos: evidence.photos.length } : null
+    };
+    sessionStorage.setItem(key, JSON.stringify(rec));
+    renderHistory();
+  } catch (e) {}
+}
+
+function viewAiReportFromHistory(key) {
+  let item;
+  try { item = JSON.parse(sessionStorage.getItem(key)); } catch (e) { return; }
+  if (!item || !item.report) { showToast('저장된 분석서를 불러오지 못했어요.'); return; }
+  AI_STATE.report = item.report;
+  AI_STATE.meta = item.meta || {};
+  AI_STATE.evidence = null;
+  renderAiReport(item.report, item.meta || { frames: { a: 0, b: 0, photos: 0 }, model: '' }, null);
+  showToast('저장된 AI 1차 분석서를 열었어요. (이 화면 전용)');
+}
+
+function initAiAnalyzer() {
+  ['A', 'B'].forEach(side => {
+    ['aiStart' + side, 'aiEnd' + side].forEach(id => {
+      const inp = el(id);
+      if (!inp) return;
+      inp.addEventListener('input', () => { updateAiRange(side); });
+      inp.addEventListener('change', () => { updateAiRange(side); scheduleAiExtract(side); });
+    });
+  });
+  const typeSel = el('typeSelect');
+  if (typeSel) typeSel.addEventListener('change', () => { aiTypeTouched = true; });
+  el('aiRunBtn').addEventListener('click', runAiAnalysis);
+  const live = el('aiLiveLink');
+  if (live) { live.href = AI_LIVE_URL; live.textContent = AI_LIVE_URL; }
+  if (AI_IS_STATIC_HOST) el('aiStaticNotice').style.display = 'block';
+  showAiRanges();
+  renderHistory();
+}
+
 initForm();
 initTabs();
+initAiAnalyzer();
 
 </script>
 </body>

@@ -3,12 +3,14 @@
 사고 당사자 누구나 휴대폰·PC 브라우저에서 링크만 열면 바로 쓸 수 있는 무료 공개 웹 도구입니다.
 설치·회원가입·로그인 없이 `index.html` 한 장으로 동작합니다.
 
-- 공개 주소: <https://jabezbae.github.io/traffic-fault-analyzer/>
+- 공개 주소 (GitHub Pages · 수동 계산기): <https://jabezbae.github.io/traffic-fault-analyzer/>
+- 공개 주소 (Vercel · AI 자동 판독 포함): <https://traffic-fault-analyzer.vercel.app/>
 
 ## 무엇을 해 주나요
 
 상단 탭 4개로 나뉘어 있습니다.
 
+- **AI 자동 판독 (교통사고 탭 STEP 02)** — A·B 블랙박스 영상과 현장·파손 사진을 올리면 브라우저 안에서 사고 순간 장면을 자동 추출(최대 10장, 구간 슬라이더로 조정)하고, `✨ AI 자동 분석서 생성하기` 버튼 한 번으로 **참고용 AI 1차 분석서**(예상 과실비율 A:B, 신뢰도, 접촉 상태, A·B 동일사고 확인, 타임라인, 시각적 근거, 관련 법령, 미확인·주의 사항, 전문가 검증 체크리스트)를 화면 안에 바로 띄웁니다. 복사·인쇄/PDF 저장·수동 계산기 유형 반영·전문가 상담 버튼을 제공합니다.
 - **교통사고** — 사고 유형 30종에서 내 사고와 가장 가까운 유형을 고르면 A/B 예상 과실비율을 바로 보여 주고, 수정요소(신호 위반, 안전거리, 시야 가림 등)를 체크하면 과실비율이 즉시 다시 계산됩니다.
 - **난폭운전** — 도로교통법 제46조의3의 9가지 위반 행위를 체크해 해당 여부를 간이 판단하고, 2026년 1월 경찰 조직개편 기준 신고·수사 부서(관할 경찰서 교통수사팀, 112·경찰민원24·국민신문고·안전신문고)를 안내합니다.
 - **보복운전** — 특수협박·폭행·손괴·상해 의심 정황을 체크해 간이 판단합니다.
@@ -23,9 +25,10 @@
 
 ## 개인정보 처리
 
-- 입력하신 내용은 **어떤 서버로도 전송되지 않습니다.** 브라우저 탭의 `sessionStorage`에만 보관되고, 탭을 닫으면 바로 사라집니다.
+- 입력하신 내용은 브라우저 탭의 `sessionStorage`에만 보관되고, 탭을 닫으면 바로 사라집니다.
+- 영상 원본 파일은 서버로 올라가지 않습니다. 브라우저(기기) 안에서 장면 사진(JPEG)만 추출해 AI 판독 서버(`/api/analyze`)로 보내며, 서버는 그 장면을 Google Gemini API로 전달해 판독한 뒤 결과만 돌려줍니다. 서버에는 저장하지 않습니다.
+- AI 자동 판독은 Vercel 배포에서만 동작합니다. GitHub Pages 정적 주소에서는 안내 문구와 Vercel 링크를 보여 줍니다.
 - 페이지 표시용 웹폰트(Pretendard·JetBrains Mono)를 외부 CDN에서 불러오지만, 사건 데이터는 전혀 실리지 않습니다.
-- 첨부한 영상·이미지 파일도 서버로 올라가지 않고 브라우저 안에서만 열립니다.
 
 ## 꼭 알아 두세요
 
@@ -41,13 +44,21 @@
 
 | 파일 | 역할 |
 |---|---|
-| `index.html` | 앱 본체 (HTML+CSS+JS 한 파일) |
+| `index.html` | 앱 본체 (HTML+CSS+JS 한 파일 · AI 판독 UI 포함) |
+| `api/analyze.js` | Vercel Serverless Function — 장면 이미지 + 진술을 Gemini API로 판독해 JSON 분석서 반환 |
+| `vercel.json` | Vercel 함수 최대 실행 시간(60초) 설정 |
 | `og-thumbnail.png` | 카카오톡·네이버·SNS 링크 공유용 썸네일 카드 (1200×630 Open Graph 이미지) |
 | `README.md` | 이 문서 |
 
+## AI 판독 서버 설정 (Vercel)
+
+- 환경변수 `GEMINI_API_KEY`를 Vercel 프로젝트의 Environment Variable(Production + Preview, 암호화)로만 저장합니다. 코드·저장소에는 키가 들어가지 않습니다.
+- 선택 환경변수: `GEMINI_PRIMARY_MODEL`(기본 `gemini-3.5-flash-lite`), `GEMINI_FALLBACK_MODEL`(기본 `gemini-3.1-flash-lite`). 기본 모델이 429·503·404 등으로 실패하면 한 번 더 폴백 모델로 시도합니다.
+- `POST /api/analyze` 요청: `{ aFrames:[{timestamp,dataUrl}], bFrames:[...], photos:[{label,dataUrl}], narrative, accidentTypeHint, placeHint }` · 요청 용량 상한 약 3.5MB(프론트에서 자동 압축·장면 수 조정).
+
 ## 수정 및 배포
 
-`index.html`을 고친 뒤 `main` 브랜치에 커밋·푸시하면 GitHub Pages 주소에 1~2분 안에 반영됩니다.
+`index.html`을 고친 뒤 `main` 브랜치에 커밋·푸시하면 GitHub Pages(정적)와 Vercel(Git 연동 시 자동 배포) 양쪽에 1~2분 안에 반영됩니다.
 
 ```bash
 git add index.html && git commit -m "수정 내용" && git push
