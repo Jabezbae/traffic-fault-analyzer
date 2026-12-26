@@ -9,6 +9,7 @@ const crypto = require('crypto');
  *   body: {
  *     aFrames: [{ timestamp, dataUrl }],   // A차량(본인·기준) 블랙박스에서 추출한 장면 (시간순)
  *     bFrames: [{ timestamp, dataUrl }],   // B차량(상대) 블랙박스 장면 (선택)
+ *     wFrames: [{ timestamp, dataUrl }],   // 목격 차량·CCTV(제3자 시점) 영상 장면 (선택)
  *     photos:  [{ label, dataUrl }],       // 현장·파손 사진 (선택, 최대 4장)
  *     narrative: string,                   // 사고 경위 · 의뢰인 진술
  *     accidentTypeHint: string,            // 사용자가 고른 사고 유형 (참고용)
@@ -306,20 +307,21 @@ function isAllowedOrigin(req) {
   }
 }
 
-function buildPrompt({ aFrames, bFrames, photos, narrative, accidentTypeHint, placeHint }) {
+function buildPrompt({ aFrames, bFrames, wFrames, photos, narrative, accidentTypeHint, placeHint }) {
   const aTimes = aFrames.map(f => f.timestamp).join(', ') || '(없음)';
   const bTimes = bFrames.map(f => f.timestamp).join(', ') || '(없음)';
+  const wTimes = wFrames.map(f => f.timestamp).join(', ') || '(없음)';
   const photoLabels = photos.map(p => p.timestamp).join(', ') || '(없음)';
 
   return [
     '당신은 대한민국 교통사고감정사(교통사고 과실비율 판독 전문가)의 판독을 돕는 AI 분석관입니다.',
-    '아래에 A차량(본인·기준 차량) 블랙박스 영상에서 시간순으로 추출한 장면 사진, B차량(상대) 영상 장면(있으면), 현장·파손 사진, 의뢰인 진술이 주어집니다. A 또는 B 한쪽 영상만 제공돼도 정상적으로 분석하며(양쪽 다 있으면 정밀도 상승), 3대 이상 연쇄 추돌(다중 추돌) 정황도 함께 판단합니다.',
+    '아래에 A차량(본인·기준 차량) 블랙박스 영상에서 시간순으로 추출한 장면 사진, B차량(상대) 영상 장면(있으면), 목격 차량·CCTV(제3자 시점) 영상 장면(있으면), 현장·파손 사진, 의뢰인 진술이 주어집니다. A 또는 B 한쪽 영상만 제공돼도 정상적으로 분석하며(양쪽 다 있으면 정밀도 상승), 당사자 영상 없이 목격 차량·CCTV 장면만 제공돼도 분석합니다. 3대 이상 연쇄 추돌(다중 추돌) 정황도 함께 판단합니다.',
     '이를 근거로 「자동차사고 과실비율 인정기준」(손해보험협회)과 대한민국 도로교통법·판례에 비추어 과실비율 1차 분석서를 JSON으로 작성하세요.',
     '',
     '[반드시 지킬 원칙 — 과학수사 감정의 엄격한 정직성]',
     '1. 사진에서 직접 확인한 사실만 keyEvidence에 적으세요. 번호판·간판·차종 등 흐릿하거나 가려진 글자는 절대 추측해서 읽지 말고, 필요하면 unverifiedPoints에 적으세요.',
     '2. 방향지시등 점등, 접촉 여부, 정확한 속도, 안전거리(m), 신호 색, 운전자 시선처럼 사진만으로 확정할 수 없는 것은 단정하지 말고 unverifiedPoints에 적으세요.',
-    '3. 한쪽 영상만 있어도 분석은 정상 진행합니다. B차량 영상이 없으면 B차량의 시점·행동은 A영상에 보이는 범위에서만 판단하고 그 한계를 unverifiedPoints에 밝히세요. B차량 영상이 없으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "B차량 영상 미제공"이라고 적으세요. A차량 영상이 없고 B차량 영상만 있으면 반대로 A차량의 행동을 B영상에 보이는 범위에서만 판단하고 sameIncidentCheck.verdict는 "확인 불가", note에는 "A차량 영상 미제공"이라고 적으세요.',
+    '3. 한쪽 영상만 있어도 분석은 정상 진행합니다. B차량 영상이 없으면 B차량의 시점·행동은 A영상에 보이는 범위에서만 판단하고 그 한계를 unverifiedPoints에 밝히세요. B차량 영상이 없으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "B차량 영상 미제공"이라고 적으세요. A차량 영상이 없고 B차량 영상만 있으면 반대로 A차량의 행동을 B영상에 보이는 범위에서만 판단하고 sameIncidentCheck.verdict는 "확인 불가", note에는 "A차량 영상 미제공"이라고 적으세요. A·B 당사자 영상이 모두 없고 목격 차량·CCTV 프레임만 있으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "A·B차량 영상 미제공 — 목격·CCTV만 제공"이라고 적으세요.',
     '4. sameIncidentCheck는 A와 B 프레임이 같은 장소·차량·상황(같은 사고)인지 비교한 결과입니다. 날씨·도로구조·차량이 뚜렷이 다르면 "불일치 가능"으로 하고 그 근거를 note에 적으세요.',
     '5. faultA, faultB는 0~100 정수이고 합이 정확히 100이어야 합니다. A는 A차량(본인·기준 차량), B는 B차량(상대 차량) 기준이며 한쪽 영상만 제공돼도 이 구도를 유지하세요. 진로변경·신호위반·중앙선 침범 등 명백한 위반이 있으면 그 차량의 과실을 높게 잡고, 영상이 빈약하면 신중한 중간값과 낮은 confidence를 주세요.',
     '6. timeline의 time은 제공된 프레임 타임스탬프(예: 00:07)를 쓰고, 프레임 사이 구간은 "약 00:05~00:08"처럼 표현하세요.',
@@ -336,6 +338,7 @@ function buildPrompt({ aFrames, bFrames, photos, narrative, accidentTypeHint, pl
     '16. 조사·분쟁 대응(investigationGuidance): 경찰 실황조사서·교통사고사실확인원에서 확인할 사항, 상대 진술의 모순을 체크할 포인트, 정보공개청구 활용, 분심위(자동차손해배상 보상심의위원회)와 민사소송 분기 시 주의점 등 실무 대응 포인트를 4~6개 적으세요.',
     '17. 간이 속도·차간거리·제동 검토(speedDistanceNote): 노면 차선·고정 시설물·타임스탬프 간격을 기준으로 대략적인 정황만 한글로 간결히 적으세요. 보정 근거가 충분하지 않으면 정확한 km/h 속도 수치를 지어내지 말고 "정확한 속도 산출을 위한 보정 불가 — 추정치 한계"라고 분명히 밝히세요.',
     '18. 권장 정밀 감정 도구(recommendedForensicTools): 이 사고에 실제로 도움이 되는 도구만 1~3개 골라 추천하세요. 4개를 모두 나열하지 마세요. name은 반드시 다음 중 하나: "PC-Crash"(다중 추돌·연쇄 추돌, 복합 각도·속도 재구성), "MADYMO (마디모)"(저속 경미 후미추돌·측면 스침 + 부상 분쟁), "Kinovea (키노비아)"(블랙박스 프레임 단위 시간·거리·신호·제동 계측), "EDR 분석"(중대 충격·급가속·제동 시점 다툼). reason에는 이 사고에 그 도구가 필요한 이유를 한국어 한 줄로 쓰세요.',
+    '19. 목격 차량·CCTV(제3자 시점) 프레임: 목격 차량 블랙박스·매장/도로 CCTV에서 추출한 제3자 시점의 객관적 자료입니다. 접촉 여부, 차로 위치, 신호 시점, 선진입 여부, 속도 정황을 검증하고 A·B 진술·프레임과 교차 확인하는 데 활용하세요. 목격 차량 자체를 A차량이나 B차량으로 혼동하지 마세요 — 목격 차량은 A·B와 별개의 제3의 차량이며, 과실비율은 어디까지나 A차량(본인·기준)과 B차량(상대) 사이의 비율입니다. 목격·CCTV 장면에서 확인된 사실은 keyEvidence와 timeline(필요하면 "목격·CCTV" 시점이라고 표시)에 반영하고, A·B 진술·프레임과 다르면 그 차이를 unverifiedPoints에 적으세요. 목격·CCTV 프레임이 없으면 이 항목과 관련해 지어내지 마세요.',
     '',
     '[사건 정보]',
     '- 의뢰인 진술: ' + (narrative || '(미입력)'),
@@ -343,13 +346,14 @@ function buildPrompt({ aFrames, bFrames, photos, narrative, accidentTypeHint, pl
     '- 사용자가 고른 사고유형(참고용, 틀릴 수 있음): ' + (accidentTypeHint || '(미선택)'),
     '- A차량 프레임: ' + aFrames.length + '장 (타임스탬프: ' + aTimes + ')',
     '- B차량 프레임: ' + bFrames.length + '장 (타임스탬프: ' + bTimes + ')',
+    '- 목격 차량·CCTV 프레임: ' + wFrames.length + '장 (타임스탬프: ' + wTimes + ')',
     '- 현장·파손 사진: ' + photos.length + '장 (' + photoLabels + ')',
     '',
-    '아래 이미지 순서: A차량 프레임 → B차량 프레임 → 현장·파손 사진. 각 이미지 앞 문장으로 구분합니다.'
+    '아래 이미지 순서: A차량 프레임 → B차량 프레임 → 목격 차량·CCTV 프레임 → 현장·파손 사진. 각 이미지 앞 문장으로 구분합니다.'
   ].join('\n');
 }
 
-function buildParts(prompt, aFrames, bFrames, photos) {
+function buildParts(prompt, aFrames, bFrames, wFrames, photos) {
   const parts = [{ text: prompt }];
   aFrames.forEach((f, i) => {
     parts.push({ text: '[A차량 프레임 ' + (i + 1) + ' · ' + f.timestamp + ']' });
@@ -357,6 +361,10 @@ function buildParts(prompt, aFrames, bFrames, photos) {
   });
   bFrames.forEach((f, i) => {
     parts.push({ text: '[B차량 프레임 ' + (i + 1) + ' · ' + f.timestamp + ']' });
+    parts.push({ inlineData: { mimeType: f.mime, data: f.data } });
+  });
+  wFrames.forEach((f, i) => {
+    parts.push({ text: '[목격 차량·CCTV 프레임 ' + (i + 1) + ' · ' + f.timestamp + ']' });
     parts.push({ inlineData: { mimeType: f.mime, data: f.data } });
   });
   photos.forEach((p, i) => {
@@ -651,13 +659,14 @@ module.exports = async function handler(req, res) {
 
   const aFrames = (Array.isArray(body.aFrames) ? body.aFrames : []).slice(0, MAX_FRAMES_PER_SIDE).map((f, i) => parseImage(f, i, 'frame')).filter(Boolean);
   const bFrames = (Array.isArray(body.bFrames) ? body.bFrames : []).slice(0, MAX_FRAMES_PER_SIDE).map((f, i) => parseImage(f, i, 'frame')).filter(Boolean);
+  const wFrames = (Array.isArray(body.wFrames) ? body.wFrames : []).slice(0, MAX_FRAMES_PER_SIDE).map((f, i) => parseImage(f, i, 'frame')).filter(Boolean);
   const photos = (Array.isArray(body.photos) ? body.photos : []).slice(0, MAX_PHOTOS).map((p, i) => parseImage(p, i, 'photo')).filter(Boolean);
 
-  if (aFrames.length + bFrames.length + photos.length === 0 && narrative.length < 10) {
-    return json(res, 400, { ok: false, error: '분석할 블랙박스 장면·사진이 없고 진술도 짧습니다. 영상을 올리거나 사고 경위를 10자 이상 적어 주세요.' });
+  if (aFrames.length + bFrames.length + wFrames.length + photos.length === 0 && narrative.length < 10) {
+    return json(res, 400, { ok: false, error: '분석할 블랙박스 장면·사진이 없고 진술도 짧습니다. 영상(목격 차량·CCTV 포함)을 올리거나 사고 경위를 10자 이상 적어 주세요.' });
   }
 
-  const totalBase64 = [...aFrames, ...bFrames, ...photos].reduce((s, f) => s + f.data.length, 0);
+  const totalBase64 = [...aFrames, ...bFrames, ...wFrames, ...photos].reduce((s, f) => s + f.data.length, 0);
   if (totalBase64 > 4.0 * 1024 * 1024) {
     return json(res, 413, { ok: false, error: '이미지 용량 합이 너무 큽니다. 구간을 좁혀 장면 수를 줄여 다시 시도해 주세요.' });
   }
@@ -706,8 +715,8 @@ module.exports = async function handler(req, res) {
     else DAILY_STORE.set(storeKey, prevEntry);
   };
 
-  const prompt = buildPrompt({ aFrames, bFrames, photos, narrative, accidentTypeHint, placeHint });
-  const parts = buildParts(prompt, aFrames, bFrames, photos);
+  const prompt = buildPrompt({ aFrames, bFrames, wFrames, photos, narrative, accidentTypeHint, placeHint });
+  const parts = buildParts(prompt, aFrames, bFrames, wFrames, photos);
 
   // ---- Gemini 호출 (기본 모델 → 한도/과부하 시 Lite 폴백) ----
   const attempts = [];
@@ -769,7 +778,7 @@ module.exports = async function handler(req, res) {
       model: usedModel || PRIMARY_MODEL,
       requestedModel: attempts.length > 1 ? FALLBACK_MODEL : PRIMARY_MODEL,
       fallbackUsed: attempts.length > 1,
-      frames: { a: aFrames.length, b: bFrames.length, photos: photos.length },
+      frames: { a: aFrames.length, b: bFrames.length, w: wFrames.length, photos: photos.length },
       usage: {
         promptTokens: usage.promptTokenCount || null,
         outputTokens: usage.candidatesTokenCount || null,
