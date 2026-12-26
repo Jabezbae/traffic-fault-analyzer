@@ -1,5 +1,7 @@
 'use strict';
 
+const crypto = require('crypto');
+
 /**
  * 교통사고 과실비율 AI 자동 판독 API (Vercel Serverless Function)
  *
@@ -26,6 +28,127 @@ const MAX_BODY_CHARS = 4.2 * 1024 * 1024; // Vercel 4.5MB 요청 제한보다 �
 const MAX_FRAMES_PER_SIDE = 12;
 const MAX_PHOTOS = 4;
 const MODEL_TIMEOUT_MS = 48000;
+
+/* ============================================================================
+ * 무료 AI 분석 하루 5회 제한 (한국시간 Asia/Seoul 자정 YYYY-MM-DD 기준)
+ *
+ * [정직한 기술 메모]
+ * Vercel 서버리스는 인스턴스마다 메모리가 따로이고, 콜드 스타트 때 이 프로세스
+ * 메모리(Map)가 초기화된다. 그래서 이 MVP 제한기는 일반 사용자의 반복 사용과
+ * 단순 매크로 반복 호출을 추가 비용 0원으로 즉시 막아 주지만, 모든 서버리스
+ * 인스턴스에 걸친 '전역(global) 엄격 제한'은 아니다.
+ * -> 트래픽이 늘어 전역 제한이 필요해지면 아래 DAILY_STORE(Map) 자리만
+ *    Upstash Redis / Cloudflare KV 같은 공유 저장소로 바꾸면 된다.
+ * 보조 수단으로, HMAC 서명된 HttpOnly 쿠키(tfa_daily=날짜.횟수.서명)의 횟수도
+ * 함께 읽어 둘 중 '더 많이 쓴 쪽'을 적용한다. (쿠키가 없거나 위조돼도 IP Map
+ * 횟수는 절대 줄어들지 않는다.)
+ * ========================================================================== */
+const DAILY_LIMIT = 5;
+const BURST_COOLDOWN_MS = 10000; // 같은 IP에서 10초 안에 연속 호출하면 차단 (횟수 차감 없음)
+const DAILY_COOKIE_NAME = 'tfa_daily';
+const DAILY_LIMIT_CODE = 'DAILY_LIMIT_REACHED';
+const DAILY_LIMIT_MESSAGE = '오늘 무료 AI 분석 5회를 모두 사용했습니다. 내일 다시 이용하시거나, 급한 사고는 교통사고감정사 배영근(010-5248-7014)으로 직접 문의해 주세요.';
+// 모듈이 다시 로드돼도 같은 인스턴스 안에서는 카운트를 유지한다.
+const DAILY_STORE = (globalThis.__tfaDailyStore = globalThis.__tfaDailyStore || new Map());
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+function kstDateKey(ms) {
+  const d = new Date((ms == null ? Date.now() : ms) + KST_OFFSET_MS);
+  const p = n => String(n).padStart(2, '0');
+  return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate());
+}
+
+function msUntilNextKstMidnight(ms) {
+  const now = ms == null ? Date.now() : ms;
+  const d = new Date(now + KST_OFFSET_MS);
+  const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - KST_OFFSET_MS;
+  return Math.max(1000, next - now);
+}
+
+function getClientIp(req) {
+  const h = (req && req.headers) || {};
+  const xff = h['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim().toLowerCase();
+  const xreal = h['x-real-ip'];
+  if (typeof xreal === 'string' && xreal.trim()) return xreal.trim().toLowerCase();
+  const sock = req && req.socket && req.socket.remoteAddress;
+  return sock ? String(sock).toLowerCase() : 'unknown';
+}
+
+function parseCookies(req) {
+  const raw = (req && req.headers && req.headers.cookie) || '';
+  const out = {};
+  raw.split(';').forEach(pair => {
+    const i = pair.indexOf('=');
+    if (i < 0) return;
+    const k = pair.slice(0, i).trim();
+    if (!k) return;
+    let v = pair.slice(i + 1).trim();
+    try { v = decodeURIComponent(v); } catch (e) { /* keep raw */ }
+    out[k] = v;
+  });
+  return out;
+}
+
+function dailyCookieSecret() {
+  return process.env.LIMIT_COOKIE_SECRET || process.env.GEMINI_API_KEY || 'tfa-daily-local-dev';
+}
+
+function dailyCookieSig(dateKey, count, secret) {
+  return crypto.createHmac('sha256', secret)
+    .update('tfa_daily_v1|' + dateKey + '|' + count)
+    .digest('base64url')
+    .slice(0, 22);
+}
+
+function readDailyCookieCount(req, todayKey, secret) {
+  const c = parseCookies(req)[DAILY_COOKIE_NAME];
+  if (!c) return 0;
+  const parts = c.split('.');
+  if (parts.length !== 3) return 0;
+  const d = parts[0], nStr = parts[1], sig = parts[2];
+  if (d !== todayKey) return 0; // 다른 날짜의 쿠키는 무시 (자정에 자동 초기화)
+  const n = parseInt(nStr, 10);
+  if (!Number.isInteger(n) || n < 0 || n > DAILY_LIMIT) return 0;
+  const expect = dailyCookieSig(d, n, secret);
+  const a = Buffer.from(sig), b = Buffer.from(expect);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return 0;
+  return n;
+}
+
+function buildDailyCookie(dateKey, count, secret) {
+  const sig = dailyCookieSig(dateKey, count, secret);
+  const maxAge = Math.ceil(msUntilNextKstMidnight(Date.now()) / 1000) + 3600;
+  return DAILY_COOKIE_NAME + '=' + encodeURIComponent(dateKey + '.' + count + '.' + sig) +
+    '; Max-Age=' + maxAge + '; Path=/; HttpOnly; SameSite=Lax; Secure';
+}
+
+function pruneDailyStore(todayKey) {
+  for (const key of DAILY_STORE.keys()) {
+    if (key.slice(0, 10) !== todayKey) DAILY_STORE.delete(key);
+  }
+  // 비정상적으로 커지면 가장 먼저 들어온 항목부터 정리
+  if (DAILY_STORE.size > 5000) {
+    const excess = DAILY_STORE.size - 5000;
+    let i = 0;
+    for (const key of DAILY_STORE.keys()) {
+      DAILY_STORE.delete(key);
+      if (++i >= excess) break;
+    }
+  }
+}
+
+function quotaSnapshot(req) {
+  const now = Date.now();
+  const todayKey = kstDateKey(now);
+  pruneDailyStore(todayKey);
+  const ip = getClientIp(req);
+  const storeKey = todayKey + ':' + ip;
+  const entry = DAILY_STORE.get(storeKey) || { count: 0, lastAt: 0 };
+  const cookieCount = readDailyCookieCount(req, todayKey, dailyCookieSecret());
+  const used = Math.min(DAILY_LIMIT, Math.max(entry.count || 0, cookieCount));
+  return { now, todayKey, storeKey, entry, used, remaining: Math.max(0, DAILY_LIMIT - used) };
+}
 
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',
@@ -336,9 +459,24 @@ function readRawBody(req) {
 }
 
 module.exports = async function handler(req, res) {
+  if (req.method === 'GET') {
+    // 화면 로드 시 '오늘 남은 횟수'만 읽어 가는 경량 조회 (상태를 바꾸지 않음)
+    if (!isAllowedOrigin(req)) {
+      return json(res, 403, { ok: false, error: '허용되지 않은 출처에서의 요청입니다.' });
+    }
+    const q = quotaSnapshot(req);
+    return json(res, 200, {
+      ok: true,
+      dailyLimit: DAILY_LIMIT,
+      remainingToday: q.remaining,
+      usedToday: q.used,
+      date: q.todayKey,
+      resetsAt: new Date(q.now + msUntilNextKstMidnight(q.now)).toISOString()
+    });
+  }
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return json(res, 405, { ok: false, error: 'POST 요청만 지원합니다.' });
+    res.setHeader('Allow', 'GET, POST');
+    return json(res, 405, { ok: false, error: 'GET(남은 횟수 조회) · POST(분석) 요청만 지원합니다.' });
   }
   if (!isAllowedOrigin(req)) {
     return json(res, 403, { ok: false, error: '허용되지 않은 출처에서의 요청입니다.' });
@@ -394,6 +532,50 @@ module.exports = async function handler(req, res) {
     return json(res, 413, { ok: false, error: '이미지 용량 합이 너무 큽니다. 구간을 좁혀 장면 수를 줄여 다시 시도해 주세요.' });
   }
 
+  // ---- 하루 5회 무료 분석 제한 (IP Map + 서명 쿠키 중 더 많이 쓴 쪽) ----
+  // 유효하지 않은 요청(400·413)은 여기까지 오지 않으므로 횟수를 차감하지 않는다.
+  const q = quotaSnapshot(req);
+  const now = q.now;
+  const todayKey = q.todayKey;
+  const storeKey = q.storeKey;
+  const prevEntry = { count: q.entry.count || 0, lastAt: q.entry.lastAt || 0 };
+
+  if (q.used >= DAILY_LIMIT) {
+    res.setHeader('Set-Cookie', buildDailyCookie(todayKey, q.used, dailyCookieSecret()));
+    return json(res, 429, {
+      ok: false,
+      error: DAILY_LIMIT_MESSAGE,
+      code: DAILY_LIMIT_CODE,
+      dailyLimit: DAILY_LIMIT,
+      remainingToday: 0,
+      resetsAt: new Date(now + msUntilNextKstMidnight(now)).toISOString()
+    });
+  }
+
+  if (prevEntry.lastAt && now - prevEntry.lastAt < BURST_COOLDOWN_MS) {
+    const waitSec = Math.max(1, Math.ceil((BURST_COOLDOWN_MS - (now - prevEntry.lastAt)) / 1000));
+    res.setHeader('Retry-After', String(waitSec));
+    return json(res, 429, {
+      ok: false,
+      error: '요청이 너무 빠릅니다. ' + waitSec + '초 뒤에 다시 시도해 주세요.',
+      code: 'TOO_FAST',
+      retryAfterSeconds: waitSec,
+      dailyLimit: DAILY_LIMIT,
+      remainingToday: q.remaining
+    });
+  }
+
+  // 슬롯 선점(1회 사용 예약). AI 호출이 실패하면 아래 releaseQuota()로 되돌린다.
+  const usedEntry = { count: q.used + 1, lastAt: now };
+  DAILY_STORE.set(storeKey, usedEntry);
+  const remainingAfter = Math.max(0, DAILY_LIMIT - usedEntry.count);
+  const releaseQuota = () => {
+    const cur = DAILY_STORE.get(storeKey);
+    if (!cur || cur.lastAt !== now) return;
+    if (prevEntry.count <= 0 && !prevEntry.lastAt) DAILY_STORE.delete(storeKey);
+    else DAILY_STORE.set(storeKey, prevEntry);
+  };
+
   const prompt = buildPrompt({ aFrames, bFrames, photos, narrative, accidentTypeHint, placeHint });
   const parts = buildParts(prompt, aFrames, bFrames, photos);
 
@@ -409,40 +591,50 @@ module.exports = async function handler(req, res) {
 
   if (!result.ok) {
     const status = result.status;
+    releaseQuota(); // AI 서버 오류·혼잡은 사용자의 무료 횟수를 차감하지 않는다.
     if (status === 429 || status === 503) {
-      return json(res, 429, { ok: false, error: 'AI 판독 서버가 지금 혼잡하거나 무료 사용 한도에 걸렸습니다. 1분 정도 뒤 다시 시도해 주세요.', attempts });
+      return json(res, 429, { ok: false, error: 'AI 판독 서버가 지금 혼잡하거나 무료 사용 한도에 걸렸습니다. 1분 정도 뒤 다시 시도해 주세요.', attempts, dailyLimit: DAILY_LIMIT, remainingToday: q.remaining });
     }
     if (status === 400 || status === 401 || status === 403) {
-      return json(res, 502, { ok: false, error: 'AI 판독 서버 인증 또는 요청 형식에 문제가 있습니다. 관리자에게 알려 주세요.', attempts });
+      return json(res, 502, { ok: false, error: 'AI 판독 서버 인증 또는 요청 형식에 문제가 있습니다. 관리자에게 알려 주세요.', attempts, dailyLimit: DAILY_LIMIT, remainingToday: q.remaining });
     }
     if (status === 504) {
-      return json(res, 504, { ok: false, error: 'AI 판독 시간이 초과되었습니다. 장면 수를 줄이거나 잠시 후 다시 시도해 주세요.', attempts });
+      return json(res, 504, { ok: false, error: 'AI 판독 시간이 초과되었습니다. 장면 수를 줄이거나 잠시 후 다시 시도해 주세요.', attempts, dailyLimit: DAILY_LIMIT, remainingToday: q.remaining });
     }
-    return json(res, 502, { ok: false, error: 'AI 판독 서버 호출에 실패했습니다. 잠시 후 다시 시도해 주세요.', attempts });
+    return json(res, 502, { ok: false, error: 'AI 판독 서버 호출에 실패했습니다. 잠시 후 다시 시도해 주세요.', attempts, dailyLimit: DAILY_LIMIT, remainingToday: q.remaining });
   }
 
   const text = extractJsonText(result.body);
   if (!text) {
     const block = result.body && result.body.promptFeedback && result.body.promptFeedback.blockReason;
+    releaseQuota();
     return json(res, 502, {
       ok: false,
       error: block ? 'AI가 이 이미지·내용을 안전 정책상 판독하지 못했습니다.' : 'AI가 빈 응답을 보냈습니다. 다시 시도해 주세요.',
-      attempts
+      attempts,
+      dailyLimit: DAILY_LIMIT,
+      remainingToday: q.remaining
     });
   }
 
   const raw = parseReportJson(text);
   if (!raw) {
-    return json(res, 502, { ok: false, error: 'AI 응답을 분석서 형식으로 읽지 못했습니다. 다시 시도해 주세요.', attempts });
+    releaseQuota();
+    return json(res, 502, { ok: false, error: 'AI 응답을 분석서 형식으로 읽지 못했습니다. 다시 시도해 주세요.', attempts, dailyLimit: DAILY_LIMIT, remainingToday: q.remaining });
   }
 
   const report = normalizeReport(raw);
   const usedModel = (result.body && result.body.modelVersion) ? String(result.body.modelVersion) : '';
   const usage = (result.body && result.body.usageMetadata) || {};
 
+  // 성공: 오늘 사용 횟수를 서명 쿠키에 내려 보내 브라우저·새 인스턴스에서도 보조 확인
+  res.setHeader('Set-Cookie', buildDailyCookie(todayKey, usedEntry.count, dailyCookieSecret()));
+
   return json(res, 200, {
     ok: true,
     report,
+    remainingToday: remainingAfter,
+    dailyLimit: DAILY_LIMIT,
     meta: {
       model: usedModel || PRIMARY_MODEL,
       requestedModel: attempts.length > 1 ? FALLBACK_MODEL : PRIMARY_MODEL,

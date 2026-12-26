@@ -522,6 +522,26 @@
   }
   .ai-err a { color: var(--navy); text-decoration: underline; word-break: break-all; }
 
+  /* 무료 AI 분석 하루 5회 제한 표시 · 한도 안내 카드 */
+  .ai-quota-pill {
+    display: flex; align-items: center; justify-content: center; gap: 2px;
+    margin-top: 12px; padding: 6px 12px; border-radius: 999px;
+    border: 1px solid var(--navy); background: var(--navy-soft); color: var(--navy);
+    font-size: 12.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.4;
+  }
+  .ai-quota-pill b { font-family: 'JetBrains Mono', monospace; font-size: 13.5px; margin: 0 2px; }
+  .ai-quota-pill.is-low { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .ai-quota-pill.is-zero { border-color: var(--danger); background: rgba(220, 38, 38, 0.10); color: var(--danger); }
+  .ai-quota-pill + .ai-run-btn { margin-top: 8px; }
+  .ai-limit-card {
+    display: none; margin-top: 10px; padding: 14px; border-radius: 12px;
+    border: 1.5px solid var(--danger); background: rgba(220, 38, 38, 0.07);
+  }
+  .ai-limit-head { font-size: 14.5px; font-weight: 800; color: var(--danger); line-height: 1.45; }
+  .ai-limit-sub { margin: 6px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--text); }
+  .ai-limit-name { display: block; font-size: 13.5px; font-weight: 800; color: var(--text); }
+  .ai-limit-card .btn-stack { margin-top: 10px; }
+
   /* AI 1차 분석서 (인라인 리포트) */
   .ai-report {
     margin-top: 16px; border-radius: 16px; overflow: hidden;
@@ -764,7 +784,18 @@
         <textarea id="aiNarrative" rows="3" placeholder="예: 눈길 1차로 직진 중 2차로 흰색 택시가 좌측으로 진로변경하여 비접촉 회피 사고 발생"></textarea>
         <p class="upload-help">진술은 참고용입니다. 영상 장면과 다르면 화면에서 확인된 사실을 우선합니다.</p>
 
+        <div class="ai-quota-pill" id="aiQuotaPill" aria-live="polite">오늘 무료 AI 분석: 5회 중 <b id="aiQuotaLeft">5</b>회 남음</div>
         <button type="button" class="btn btn-primary full-btn ai-run-btn" id="aiRunBtn">✨ AI 자동 분석서 생성하기</button>
+
+        <div class="ai-limit-card" id="aiLimitCard" role="alert">
+          <div class="ai-limit-head">🛡️ 오늘 무료 AI 분석 5회를 모두 사용했습니다</div>
+          <p class="ai-limit-sub">무료 AI 분석은 하루 5회까지 제공되며, 한국시간 자정(00:00)에 다시 5회로 초기화됩니다. 급한 사고는 교통사고감정사 배영근에게 바로 전화로 문의해 주세요.</p>
+          <div class="btn-stack">
+            <span class="ai-limit-name">교통사고감정사 배영근 · 010-5248-7014</span>
+            <a class="btn btn-primary" href="tel:010-5248-7014">📞 전화 상담 · 010-5248-7014</a>
+            <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>
+          </div>
+        </div>
 
         <div class="ai-notice" id="aiStaticNotice" style="display:none;">
           ⚡ 지금 여는 <b>GitHub Pages 주소</b>는 정적 호스팅이라 AI 판독 서버가 없습니다. 실시간 AI 자동 판독은 아래 Vercel 주소에서 바로 동작합니다.<br>
@@ -2020,10 +2051,15 @@ const AI_STATE = {
   busy: false,
   report: null,
   meta: null,
-  evidence: null
+  evidence: null,
+  remaining: 5,
+  quotaDate: ''
 };
 const AI_LIVE_URL = 'https://traffic-fault-analyzer.vercel.app/';
 const AI_API_URL = '/api/analyze';
+const AI_DAILY_LIMIT = 5; // 서버(api/analyze.js DAILY_LIMIT)와 맞춰야 함
+const AI_QUOTA_KEY = 'tfa_ai_daily_quota_v1';
+const AI_KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const AI_MAX_FRAMES = 10;
 const AI_MAX_WIDTH = 960;
 const AI_JPEG_QUALITY = 0.72;
@@ -2049,6 +2085,72 @@ function aiFmtDateTime(d) {
   const dt = d instanceof Date ? d : new Date(d);
   if (isNaN(dt.getTime())) return '';
   return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate()) + ' ' + p(dt.getHours()) + ':' + p(dt.getMinutes());
+}
+
+/* ---- 오늘 무료 AI 분석 남은 횟수 (한국시간 자정 기준, 서버 remainingToday + localStorage 보조) ---- */
+function aiKstDateKey(ms) {
+  const p = n => String(n).padStart(2, '0');
+  const d = new Date((ms == null ? Date.now() : ms) + AI_KST_OFFSET_MS);
+  return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate());
+}
+
+function aiQuotaLoad() {
+  const today = aiKstDateKey();
+  AI_STATE.quotaDate = today;
+  try {
+    const raw = store.get(AI_QUOTA_KEY);
+    if (raw) {
+      const o = JSON.parse(raw);
+      if (o && o.date === today && Number.isInteger(o.remaining)) {
+        return Math.max(0, Math.min(AI_DAILY_LIMIT, o.remaining));
+      }
+    }
+  } catch (e) {}
+  return AI_DAILY_LIMIT;
+}
+
+function aiQuotaSave(remaining) {
+  AI_STATE.quotaDate = aiKstDateKey();
+  try { store.set(AI_QUOTA_KEY, JSON.stringify({ date: AI_STATE.quotaDate, remaining: remaining })); } catch (e) {}
+}
+
+function aiSetQuota(remaining, persist) {
+  const n = Number(remaining);
+  if (!Number.isFinite(n)) return;
+  const left = Math.max(0, Math.min(AI_DAILY_LIMIT, Math.round(n)));
+  AI_STATE.remaining = left;
+  const num = el('aiQuotaLeft');
+  if (num) num.textContent = String(left);
+  const pill = el('aiQuotaPill');
+  if (pill) {
+    pill.classList.toggle('is-zero', left <= 0);
+    pill.classList.toggle('is-low', left === 1);
+  }
+  const card = el('aiLimitCard');
+  if (card) card.style.display = left <= 0 ? 'block' : 'none';
+  if (persist) aiQuotaSave(left);
+}
+
+function aiEnsureQuotaFresh() {
+  // 페이지를 열어 둔 채 한국시간 자정이 지나면 5회로 다시 시작
+  if (AI_STATE.quotaDate && AI_STATE.quotaDate !== aiKstDateKey()) {
+    AI_STATE.quotaDate = aiKstDateKey();
+    aiSetQuota(AI_DAILY_LIMIT, true);
+  }
+}
+
+async function aiRefreshQuotaFromServer() {
+  if (AI_IS_STATIC_HOST) return;
+  try {
+    const res = await fetch(AI_API_URL, { method: 'GET', cache: 'no-store' });
+    if (!res.ok) return;
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.indexOf('application/json') < 0) return;
+    const data = await res.json();
+    if (data && data.ok && Number.isInteger(data.remainingToday)) {
+      aiSetQuota(data.remainingToday, true);
+    }
+  } catch (e) {}
 }
 
 function aiSeek(video, t) {
@@ -2399,6 +2501,9 @@ async function aiRequest(payload) {
   if (!res.ok || !data.ok) {
     const err = new Error(data.error || ('AI 판독에 실패했습니다. (HTTP ' + res.status + ')'));
     err.status = res.status;
+    err.code = data.code || '';
+    err.remainingToday = (typeof data.remainingToday === 'number') ? data.remainingToday : null;
+    err.dailyLimit = (typeof data.dailyLimit === 'number') ? data.dailyLimit : null;
     throw err;
   }
   return data;
@@ -2410,6 +2515,14 @@ async function runAiAnalysis() {
     el('aiStaticNotice').style.display = 'block';
     try { el('aiStaticNotice').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
     showToast('이 주소는 정적 버전입니다. Vercel 주소에서 AI 판독이 동작해요.');
+    return;
+  }
+  aiEnsureQuotaFresh();
+  if (AI_STATE.remaining <= 0) {
+    aiSetQuota(0, false);
+    el('aiError').style.display = 'none';
+    try { el('aiLimitCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    showToast('오늘 무료 AI 분석 5회를 모두 사용했습니다. 내일 다시 이용해 주세요.');
     return;
   }
   const btn = el('aiRunBtn');
@@ -2448,7 +2561,9 @@ async function runAiAnalysis() {
     aiSetStep(2, false, 'AI 판독 중… (전송 장면 ' + (payload.aFrames.length + payload.bFrames.length + payload.photos.length) + '장)');
 
     const data = await aiRequest(payload);
-    aiSetStep(3, true, '분석서 작성 완료 · ' + aiFmtDateTime(new Date()));
+    if (typeof data.remainingToday === 'number') aiSetQuota(data.remainingToday, true);
+    else aiSetQuota(AI_STATE.remaining - 1, true);
+    aiSetStep(3, true, '분석서 작성 완료 · ' + aiFmtDateTime(new Date()) + ' · 오늘 ' + AI_STATE.remaining + '회 남음');
     AI_STATE.report = data.report;
     AI_STATE.meta = data.meta || {};
     AI_STATE.evidence = {
@@ -2458,11 +2573,21 @@ async function runAiAnalysis() {
     };
     renderAiReport(data.report, AI_STATE.meta, AI_STATE.evidence);
     saveAiReportHistory(data.report, AI_STATE.meta, AI_STATE.evidence);
-    showToast('AI 1차 분석서가 생성되었습니다.');
+    showToast('AI 1차 분석서가 생성되었습니다. (오늘 ' + AI_STATE.remaining + '회 남음)');
   } catch (err) {
-    const msg = (err && err.message) ? err.message : 'AI 판독 중 오류가 발생했습니다.';
-    showAiError(msg, !!(err && (err.staticHost || err.network)));
-    aiSetStep(2, false, '판독 실패 — 잠시 후 다시 시도해 주세요', true);
+    if (err && err.code === 'DAILY_LIMIT_REACHED') {
+      // 하루 5회 한도 도달: 한도 안내 카드 + 교통사고감정사 배영근 전화 상담 버튼 표시
+      aiSetQuota(0, true);
+      el('aiError').style.display = 'none';
+      aiSetStep(2, false, '오늘 무료 AI 분석 5회를 모두 사용했습니다', true);
+      showToast('오늘 무료 AI 분석 5회를 모두 사용했습니다. 내일 다시 이용해 주세요.');
+      try { el('aiLimitCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    } else {
+      if (err && typeof err.remainingToday === 'number') aiSetQuota(err.remainingToday, true);
+      const msg = (err && err.message) ? err.message : 'AI 판독 중 오류가 발생했습니다.';
+      showAiError(msg, !!(err && (err.staticHost || err.network)));
+      aiSetStep(2, false, '판독 실패 — 잠시 후 다시 시도해 주세요', true);
+    }
   } finally {
     AI_STATE.busy = false;
     btn.disabled = false;
@@ -2718,6 +2843,13 @@ function initAiAnalyzer() {
   if (live) { live.href = AI_LIVE_URL; live.textContent = AI_LIVE_URL; }
   if (AI_IS_STATIC_HOST) el('aiStaticNotice').style.display = 'block';
   showAiRanges();
+  aiSetQuota(aiQuotaLoad(), false);
+  aiRefreshQuotaFromServer();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    aiEnsureQuotaFresh();
+    aiRefreshQuotaFromServer();
+  });
   renderHistory();
 }
 

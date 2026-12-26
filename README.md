@@ -55,6 +55,12 @@
 - 환경변수 `GEMINI_API_KEY`를 Vercel 프로젝트의 Environment Variable(Production + Preview, 암호화)로만 저장합니다. 코드·저장소에는 키가 들어가지 않습니다.
 - 선택 환경변수: `GEMINI_PRIMARY_MODEL`(기본 `gemini-3.5-flash-lite`), `GEMINI_FALLBACK_MODEL`(기본 `gemini-3.1-flash-lite`). 기본 모델이 429·503·404 등으로 실패하면 한 번 더 폴백 모델로 시도합니다.
 - `POST /api/analyze` 요청: `{ aFrames:[{timestamp,dataUrl}], bFrames:[...], photos:[{label,dataUrl}], narrative, accidentTypeHint, placeHint }` · 요청 용량 상한 약 3.5MB(프론트에서 자동 압축·장면 수 조정).
+- **무료 AI 분석 하루 5회 제한** (한국시간 `Asia/Seoul` 자정 `YYYY-MM-DD` 기준)
+  - 남은 횟수는 버튼 위 안내 pill(`오늘 무료 AI 분석: 5회 중 N회 남음`)과 `GET /api/analyze` 응답의 `remainingToday`로 확인합니다.
+  - 5회를 넘기면 `HTTP 429` `{ code: "DAILY_LIMIT_REACHED", dailyLimit: 5, remainingToday: 0 }`를 돌려주고, 화면에는 교통사고감정사 배영근(010-5248-7014) 전화 상담 안내 카드를 띄웁니다.
+  - 같은 IP에서 10초 안의 연속 호출은 `429 TOO_FAST`로 막고 횟수를 차감하지 않습니다. 400·413 같은 유효성 오류와 AI 서버 오류·혼잡도 횟수를 차감하지 않습니다.
+  - 저장 방식과 한계: Vercel 서버리스 인스턴스 메모리 `Map`(`날짜:IP`) + HMAC 서명 `HttpOnly` 쿠키(`tfa_daily=날짜.횟수.서명`) 중 더 많이 쓴 쪽을 적용합니다. 서버리스 인스턴스는 메모리가 나뉘고 콜드 스타트 때 Map이 초기화되므로 모든 인스턴스에 걸친 전역 엄격 제한은 아닙니다. 트래픽이 늘면 Upstash Redis·Cloudflare KV 같은 공유 저장소로 바꾸면 됩니다.
+  - 선택 환경변수: `LIMIT_COOKIE_SECRET`(쿠키 서명 키, 없으면 `GEMINI_API_KEY`로 대체).
 
 ## 수정 및 배포
 
