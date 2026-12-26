@@ -250,6 +250,23 @@
     color: #b91c1c;
     font-weight: 700;
   }
+  .chip.has-hint {
+    flex-direction: column;
+    align-items: flex-start;
+    border-radius: 14px;
+    row-gap: 2px;
+    max-width: 100%;
+  }
+  .chip-hint {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--muted);
+  }
+  .chip.on .chip-hint {
+    color: inherit;
+    opacity: 0.85;
+  }
   .special-group-title {
     font-size: 12.5px; font-weight: 700; color: var(--text);
     margin: 12px 0 4px;
@@ -1104,6 +1121,7 @@
         <li><strong>제9조(상습범)</strong>: 상습으로 범한 경우 형의 2분의 1까지 가중</li>
         <li><strong>제10조(미수범)</strong>: 제8조·제9조의 미수범도 처벌</li>
         <li><strong>제11조(보험사기죄의 가중처벌)</strong>: 보험사기이득액 5억 원 이상 → 3년 이상 유기징역(5억~50억 원 미만) · 무기 또는 5년 이상 징역(50억 원 이상), 이득액 이하 벌금 병과 가능</li>
+        <li><strong>형법 제151조(범인도피)</strong>: 음주·무면허 사고 후 운전자 바꿔치기(동승자·가족 등이 운전한 척 허위 진술)는 보험사기죄와 별도로 범인도피죄·교사죄가 성립할 수 있습니다.</li>
       </ul>
 
       <div class="special-group-title">D. 공식 신고처 바로가기</div>
@@ -1239,11 +1257,14 @@ const RETALIATE_ITEMS = [
 ];
 
 const FRAUD_ITEMS = [
+  { id: 'fr_swap', text: '운전자 바꿔치기 의심 (음주·무면허·미가입 은폐를 위한 동승자·가족·대리기사 허위 진술)', hint: '확인: 시트 위치·에어백/안전벨트 흔적·통화 내역·기지국·주변 CCTV·하차 위치' },
   { id: 'fr_staged', text: '고의 사고 유발 (급정거·진로방해·충돌 유도 등)' },
   { id: 'fr_collusion', text: '가해·피해자 간 사전 공모 의심' },
   { id: 'fr_ghost', text: '피해자·동승자 끼워넣기 또는 허위 입원 의심' },
   { id: 'fr_overclaim', text: '수리비·렌트비·진단서 과다·허위 청구 의심' },
   { id: 'fr_fabricate', text: '사고 일시·장소 조작 또는 사고 후 보험 가입 의심' },
+  { id: 'fr_ownfake', text: '단독사고·자차 허위 신고 의심 (실제 사고 없이 기존 파손·타 사고 손상을 이번 사고로 위장, 뺑소니·상대 차량 접촉으로 허위 신고)', hint: '확인: 파손 부위·높이 일치 여부·수리 이력·사고 전후 사진·보험 가입 시점' },
+  { id: 'fr_carswap', text: '사고 차량 바꿔치기 의심 (미가입·무보험 차량 사고를 보험 가입 차량 사고로 위장)', hint: '확인: 차대번호·번호판·차량 색상·파손 부위·블랙박스 속 차량 정보' },
   { id: 'fr_repeat', text: '동일 장소·차량·인물의 반복 사고 의심' }
 ];
 
@@ -1374,7 +1395,17 @@ function initForm() {
     b.type = 'button';
     b.className = 'chip warn';
     b.dataset.id = item.id;
-    b.textContent = item.text;
+    if (item.hint) {
+      b.classList.add('has-hint');
+      const main = document.createElement('span');
+      main.textContent = item.text;
+      const hint = document.createElement('span');
+      hint.className = 'chip-hint';
+      hint.textContent = item.hint;
+      b.append(main, hint);
+    } else {
+      b.textContent = item.text;
+    }
     b.addEventListener('click', () => {
       if (state.fraud.has(item.id)) state.fraud.delete(item.id);
       else state.fraud.add(item.id);
