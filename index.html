@@ -3,27 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>피클 교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기</title>
+<title>교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기</title>
 <meta name="description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 30유형 과실비율 계산, 상담 연결까지 한 번에">
 <meta name="theme-color" content="#1e3a5f">
 <link rel="canonical" href="https://jabezbae.github.io/traffic-fault-analyzer/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ko_KR">
-<meta property="og:site_name" content="피클 교통사고 과실비율 AI 분석서">
-<meta property="og:title" content="피클 교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기">
+<meta property="og:site_name" content="교통사고 과실비율 AI 분석서">
+<meta property="og:title" content="교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기">
 <meta property="og:description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 30유형 과실비율 계산, 상담 연결까지 한 번에">
-<meta property="og:url" content="https://jabezbae.github.io/traffic-fault-analyzer/">
-<meta property="og:image" content="https://jabezbae.github.io/traffic-fault-analyzer/og-thumbnail.png?v=7">
-<meta property="og:image:secure_url" content="https://jabezbae.github.io/traffic-fault-analyzer/og-thumbnail.png?v=7">
+<meta property="og:url" content="https://traffic-fault-analyzer.vercel.app/">
+<meta property="og:image" content="https://traffic-fault-analyzer.vercel.app/og-thumbnail.png?v=8">
+<meta property="og:image:secure_url" content="https://traffic-fault-analyzer.vercel.app/og-thumbnail.png?v=8">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="피클 교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기 4탭 분석과 1200×630 썸네일">
+<meta property="og:image:alt" content="교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기 4탭 분석과 1200×630 썸네일">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="피클 교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기">
+<meta name="twitter:title" content="교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기">
 <meta name="twitter:description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 30유형 과실비율 계산, 상담 연결까지 한 번에">
-<meta name="twitter:image" content="https://jabezbae.github.io/traffic-fault-analyzer/og-thumbnail.png?v=7">
-<meta name="twitter:image:alt" content="피클 교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기 4탭 분석">
+<meta name="twitter:image" content="https://traffic-fault-analyzer.vercel.app/og-thumbnail.png?v=8">
+<meta name="twitter:image:alt" content="교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기 4탭 분석">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -98,7 +98,8 @@
     background: var(--navy-soft); color: var(--navy);
     display: grid; place-items: center; flex-shrink: 0;
   }
-  .brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand > div { min-width: 0; }
+  .brand h1 { margin: 0; font-size: clamp(15px, 4.3vw, 18px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; word-break: keep-all; overflow-wrap: break-word; }
   .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
   .case-pill {
     font-family: 'JetBrains Mono', monospace;
@@ -674,9 +675,18 @@
     .ai-ratio-nums { font-size: 26px; }
   }
   @media print {
-    body * { visibility: hidden !important; }
-    #aiReportCard { position: absolute !important; left: 0; top: 0; width: 100%; margin: 0; box-shadow: none; }
-    #aiReportCard, #aiReportCard * { visibility: visible !important; }
+    @page { margin: 12mm; }
+    html, body { height: auto !important; min-height: 0 !important; }
+    body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+    body > *:not(.wrap) { display: none !important; }
+    .wrap { max-width: none !important; margin: 0 !important; }
+    .wrap > *:not(#panel-accident) { display: none !important; }
+    #panel-accident > .stack { display: block !important; }
+    #panel-accident > .stack > *:not(#aiReportHost):not(#forensicToolsHost) { display: none !important; }
+    #aiReportHost, #forensicToolsHost { display: block !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
+    #forensicToolsHost[hidden], #forensicToolsHost:empty { display: none !important; }
+    #forensicToolsHost { margin-top: 12px !important; break-inside: avoid; page-break-inside: avoid; }
+    #aiReportCard { position: static !important; width: 100% !important; margin: 0 !important; box-shadow: none !important; overflow: visible !important; border-radius: 0 !important; }
     #aiReportCard .no-print { display: none !important; }
     #aiReportCard .ai-report-body { gap: 10px; }
     #aiReportCard .ai-sec, #aiReportCard .ai-summary, #aiReportCard .ai-alert, #aiReportCard .ai-info-note, #aiReportCard .ai-multi-callout { break-inside: avoid; page-break-inside: avoid; }
@@ -696,7 +706,7 @@
         </svg>
       </div>
       <div>
-        <h1>피클 교통사고 과실비율 AI 분석서</h1>
+        <h1>교통사고 과실비율 AI 분석서</h1>
         <p>블랙박스 등록 · 30유형 과실비율 · 난폭·보복·보험사기 4탭 진단</p>
       </div>
     </div>
@@ -1884,7 +1894,7 @@ function buildSummaryText() {
   const tab = currentTab;
   const tabLabel = TAB_LABEL[tab];
   const lines = [
-    `[피클 교통사고 과실비율 AI 분석서 · ${tabLabel} 진단 요약]`,
+    `[교통사고 과실비율 AI 분석서 · ${tabLabel} 진단 요약]`,
     `- 사건번호: ${el('caseCode').textContent}`,
     `- 의뢰인: ${el('userNameInput').value.trim() || '(미입력)'} / ${el('userPhoneInput').value.trim() || '(연락처 미입력)'}`,
     `- 가입보험사: ${el('insurerSelect').value || '(미선택)'}`,
