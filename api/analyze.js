@@ -140,7 +140,7 @@ function buildPrompt({ aFrames, bFrames, photos, narrative, accidentTypeHint, pl
   const photoLabels = photos.map(p => p.timestamp).join(', ') || '(없음)';
 
   return [
-    '당신은 대한민국 도로교통사고감정사(교통사고 과실비율 판독 전문가)의 판독을 돕는 AI 분석관입니다.',
+    '당신은 대한민국 교통사고감정사(교통사고 과실비율 판독 전문가)의 판독을 돕는 AI 분석관입니다.',
     '아래에 A차량(본인·기준 차량) 블랙박스 영상에서 시간순으로 추출한 장면 사진, B차량(상대) 영상 장면(있으면), 현장·파손 사진, 의뢰인 진술이 주어집니다.',
     '이를 근거로 「자동차사고 과실비율 인정기준」(손해보험협회)과 대한민국 도로교통법·판례에 비추어 과실비율 1차 분석서를 JSON으로 작성하세요.',
     '',

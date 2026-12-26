@@ -865,7 +865,7 @@
         </div>
         <ul class="basis-list" id="basisList"></ul>
         <div class="disclaimer">
-          1차 추정치입니다. 신호 변경 찰나·가시거리·노면 흔적 등에 따라 도로교통사고감정사의 정밀 판독이 최종 우선합니다.
+          1차 추정치입니다. 신호 변경 찰나·가시거리·노면 흔적 등에 따라 교통사고감정사의 정밀 판독이 최종 우선합니다.
         </div>
       </div>
 
@@ -2552,14 +2552,14 @@ function renderAiReport(r, meta, evidence) {
         '<p class="upload-help no-print" style="margin:0;">AI 결과(' + r.faultA + ':' + r.faultB + ')는 참고값입니다. 수동 계산기는 고른 유형·가감 항목 기준으로 다시 계산합니다.</p>' +
         '<div class="ai-cta no-print">' +
           '<div class="ai-cta-kicker">전문가 검수 · 의뢰</div>' +
-          '<div class="ai-cta-title">도로교통사고감정사 배영근 직접 검수 · 의견서 / 손해사정 · 소송 상담 (010-5248-7014)</div>' +
+          '<div class="ai-cta-title">교통사고감정사 배영근 직접 검수 · 의견서 / 손해사정 · 소송 상담 (010-5248-7014)</div>' +
           '<p class="ai-cta-sub">AI 1차 분석은 참고용입니다. 보험사·법원 제출용 의견서와 손해사정·소송 상담은 교통사고감정사가 직접 검수합니다.</p>' +
           '<div class="btn-stack">' +
             '<a class="btn btn-primary" href="tel:010-5248-7014">전화 상담 · 010-5248-7014</a>' +
             '<button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">이메일 상담 · jabezbae@naver.com (복사)</button>' +
           '</div>' +
         '</div>' +
-        '<div class="ai-foot">※ 본 분석서는 「참고용 AI 1차 분석」이며 법적 효력이 있는 감정서가 아닙니다. 보험사·경찰·법원의 최종 판단과 다를 수 있습니다. 정확한 과실 판단은 교통사고감정사의 검수를 받으세요.<br>문의 · 도로교통사고감정사 배영근 010-5248-7014 · jabezbae@naver.com</div>' +
+        '<div class="ai-foot">※ 본 분석서는 「참고용 AI 1차 분석」이며 법적 효력이 있는 감정서가 아닙니다. 보험사·경찰·법원의 최종 판단과 다를 수 있습니다. 정확한 과실 판단은 교통사고감정사의 검수를 받으세요.<br>문의 · 교통사고감정사 배영근 010-5248-7014 · jabezbae@naver.com</div>' +
       '</div>' +
     '</div>';
 
@@ -2619,7 +2619,7 @@ function buildAiReportText(r, meta) {
   lines.push('[전문가 검증 체크리스트]');
   (r.expertChecklist || []).forEach(e => lines.push('  ☐ ' + e));
   lines.push('');
-  lines.push('도로교통사고감정사 배영근 직접 검수 · 의견서 / 손해사정 · 소송 상담 (010-5248-7014) · jabezbae@naver.com');
+  lines.push('교통사고감정사 배영근 직접 검수 · 의견서 / 손해사정 · 소송 상담 (010-5248-7014) · jabezbae@naver.com');
   return lines.join('\n');
 }
 
