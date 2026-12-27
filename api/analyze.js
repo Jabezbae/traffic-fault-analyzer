@@ -10,8 +10,9 @@ const crypto = require('crypto');
  *     aFrames: [{ timestamp, dataUrl }],   // A차량(본인·기준) 블랙박스 영상의 주 채널 장면 (시간순)
  *     bFrames: [{ timestamp, dataUrl }],   // B차량(상대) 블랙박스 주 채널 장면 (선택)
  *     wFrames: [{ timestamp, dataUrl }],   // 목격 차량·CCTV(제3자 시점) 주 채널 장면 (선택)
- *     aAngle, bAngle, wAngle: string,     // 주 채널 촬영 각도: 전방|후방|좌측|우측|페달|기타 (기본 전방)
+ *     aAngle, bAngle, wAngle: string,     // 주 채널 촬영 각도: 전방|후방|좌측|우측|페달|기타 (기본 전방 · role W는 '페달' 불가 → '기타'로 보정)
  *     extraChannels: [{ role: 'A'|'B'|'W', angle: '후방'|'좌측'|'우측'|'페달'|'기타', frames: [{ timestamp, dataUrl }] }],
+ *                                          // 페달 각도는 A·B 당사자 차량 블랙박스 전용 — role W의 '페달'은 '기타'로 보정
  *                                          // 추가 각도 채널 (선택 · 영상 채널 합계 최대 5개 · 영상 장면 합계 최대 12장)
  *     photos:  [{ label, dataUrl }],       // 현장·파손 사진 (선택, 최대 4장)
  *     narrative: string,                   // 사고 경위 · 의뢰인 진술
@@ -37,6 +38,12 @@ const MAX_TOTAL_VIDEO_FRAMES = 12;   // 모든 영상 채널의 장면 합계 �
 const MAX_PHOTOS = 4;
 const MODEL_TIMEOUT_MS = 48000;
 const ALLOWED_ANGLES = ['전방', '후방', '좌측', '우측', '페달', '기타'];
+// '페달' 각도는 A·B 당사자 차량 블랙박스 전용 — 목격 차량·CCTV(W)는 제3자 시점이라 페달 영상이 될 수 없다.
+const ALLOWED_ANGLES_BY_ROLE = {
+  A: ALLOWED_ANGLES,
+  B: ALLOWED_ANGLES,
+  W: ['전방', '후방', '좌측', '우측', '기타']
+};
 const ROLE_ORDER = { A: 0, B: 1, W: 2 };
 const ROLE_NAME = { A: 'A차량', B: 'B차량', W: '목격 차량·CCTV' };
 const ROLE_SHORT = { A: 'A', B: 'B', W: '목격' };
@@ -318,9 +325,11 @@ function isAllowedOrigin(req) {
   }
 }
 
-function cleanAngle(v, fallback) {
+function cleanAngle(role, v, fallback) {
   const s = cleanText(v, 10);
-  return ALLOWED_ANGLES.includes(s) ? s : fallback;
+  if (role === 'W' && s === '페달') return '기타'; // 목격·CCTV는 페달 각도를 쓸 수 없다 → '기타'로 보정
+  const allowed = ALLOWED_ANGLES_BY_ROLE[role] || ALLOWED_ANGLES;
+  return allowed.includes(s) ? s : fallback;
 }
 
 function channelLabel(ch) {
@@ -370,7 +379,7 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint 
   return [
     '당신은 대한민국 교통사고감정사(교통사고 과실비율 판독 전문가)의 판독을 돕는 AI 분석관입니다.',
     '아래에 A차량(본인·기준 차량) 블랙박스 영상에서 시간순으로 추출한 장면 사진, B차량(상대) 영상 장면(있으면), 목격 차량·CCTV(제3자 시점) 영상 장면(있으면), 현장·파손 사진, 의뢰인 진술이 주어집니다. A 또는 B 한쪽 영상만 제공돼도 정상적으로 분석하며(양쪽 다 있으면 정밀도 상승), 당사자 영상 없이 목격 차량·CCTV 장면만 제공돼도 분석합니다. 3대 이상 연쇄 추돌(다중 추돌) 정황도 함께 판단합니다.',
-    '각 차량·목격 자료에는 전방 외에 후방·좌측·우측·페달·기타 각도의 추가 채널 영상이 함께 제공될 수 있습니다. 프레임 라벨([A차량 · 페달 프레임 1 · 00:07] 등)로 어느 차량의 어느 각도 채널인지 구분하세요.',
+    '각 자료에는 전방 외의 추가 각도 채널 영상이 함께 제공될 수 있습니다. A차량·B차량은 후방·좌측·우측·페달·기타, 목격 차량·CCTV는 후방·좌측·우측·기타까지이며 페달 채널은 A차량·B차량(당사자 차량 블랙박스)에만 존재합니다. 프레임 라벨([A차량 · 페달 프레임 1 · 00:07] 등)로 어느 차량의 어느 각도 채널인지 구분하세요.',
     '이를 근거로 「자동차사고 과실비율 인정기준」(손해보험협회)과 대한민국 도로교통법·판례에 비추어 과실비율 1차 분석서를 JSON으로 작성하세요.',
     '',
     '[반드시 지킬 원칙 — 과학수사 감정의 엄격한 정직성]',
@@ -394,7 +403,7 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint 
     '17. 간이 속도·차간거리·제동 검토(speedDistanceNote): 노면 차선·고정 시설물·타임스탬프 간격을 기준으로 대략적인 정황만 한글로 간결히 적으세요. 보정 근거가 충분하지 않으면 정확한 km/h 속도 수치를 지어내지 말고 "정확한 속도 산출을 위한 보정 불가 — 추정치 한계"라고 분명히 밝히세요.',
     '18. 권장 정밀 감정 도구(recommendedForensicTools): 이 사고에 실제로 도움이 되는 도구만 1~3개 골라 추천하세요. 4개를 모두 나열하지 마세요. name은 반드시 다음 중 하나: "PC-Crash"(다중 추돌·연쇄 추돌, 복합 각도·속도 재구성), "MADYMO (마디모)"(저속 경미 후미추돌·측면 스침 + 부상 분쟁), "Kinovea (키노비아)"(블랙박스 프레임 단위 시간·거리·신호·제동 계측), "EDR 분석"(중대 충격·급가속·제동 시점 다툼). reason에는 이 사고에 그 도구가 필요한 이유를 한국어 한 줄로 쓰세요.',
     '19. 목격 차량·CCTV(제3자 시점) 프레임: 목격 차량 블랙박스·매장/도로 CCTV에서 추출한 제3자 시점의 객관적 자료입니다. 접촉 여부, 차로 위치, 신호 시점, 선진입 여부, 속도 정황을 검증하고 A·B 진술·프레임과 교차 확인하는 데 활용하세요. 목격 차량 자체를 A차량이나 B차량으로 혼동하지 마세요 — 목격 차량은 A·B와 별개의 제3의 차량이며, 과실비율은 어디까지나 A차량(본인·기준)과 B차량(상대) 사이의 비율입니다. 목격·CCTV 장면에서 확인된 사실은 keyEvidence와 timeline(필요하면 "목격·CCTV" 시점이라고 표시)에 반영하고, A·B 진술·프레임과 다르면 그 차이를 unverifiedPoints에 적으세요. 목격·CCTV 프레임이 없으면 이 항목과 관련해 지어내지 마세요.',
-    '20. 멀티 채널(전방·후방·좌측·우측·페달·기타) 교차 판독: 같은 사고를 여러 각도 채널에서 촬영한 장면이 함께 제공되면, 각 프레임 앞 라벨의 차량(A차량·B차량·목격 차량·CCTV)과 촬영 각도를 먼저 확인하고 시간 순서대로 교차 대조하세요. 목격 차량·CCTV 채널은 A차량이나 B차량으로 혼동하지 마세요. · [후방] 채널: 추돌 직전 후행 차량의 감속 여부·안전거리·접근 속도·급접근 여부를 확인해 keyEvidence에 적으세요. · [좌측]·[우측] 채널: 차선 실선/점선 침범 여부, 진로변경 시작 시점, 방향지시등 점등, 사각지대 진입 여부를 전방 채널과 교차 판독하세요. · [페달] 채널: 브레이크 페달과 가속 페달 중 어느 것을 밟았는지 그 시점을 구분하고, 급발진 주장에 대한 페달 오조작 가능성과 제동 시작 타이밍을 기록하세요. 다만 영상에서 페달이 명확히 보이지 않으면 반드시 "페달 미확인"으로 unverifiedPoints에 기재하고, 보이지 않는 페달 상태를 추측해 단정하지 마세요. 채널 간 시점·상황이 어긋나면 그 차이를 unverifiedPoints에 적으세요. 해당 각도 채널이 없으면 관련 내용을 지어내지 마세요.',
+    '20. 멀티 채널(전방·후방·좌측·우측·페달·기타 · 페달은 A차량·B차량 당사자 차량 블랙박스 전용) 교차 판독: 같은 사고를 여러 각도 채널에서 촬영한 장면이 함께 제공되면, 각 프레임 앞 라벨의 차량(A차량·B차량·목격 차량·CCTV)과 촬영 각도를 먼저 확인하고 시간 순서대로 교차 대조하세요. 목격 차량·CCTV 채널은 A차량이나 B차량으로 혼동하지 마세요. · [후방] 채널: 추돌 직전 후행 차량의 감속 여부·안전거리·접근 속도·급접근 여부를 확인해 keyEvidence에 적으세요. · [좌측]·[우측] 채널: 차선 실선/점선 침범 여부, 진로변경 시작 시점, 방향지시등 점등, 사각지대 진입 여부를 전방 채널과 교차 판독하세요. · [페달] 채널(A차량·B차량 당사자 차량 블랙박스 전용 — 목격 차량·CCTV에는 페달 채널이 없으므로 목격·CCTV 장면을 페달로 해석하지 마세요): 브레이크 페달과 가속 페달 중 어느 것을 밟았는지 그 시점을 구분하고, 급발진 주장에 대한 페달 오조작 가능성과 제동 시작 타이밍을 기록하세요. 다만 영상에서 페달이 명확히 보이지 않으면 반드시 "페달 미확인"으로 unverifiedPoints에 기재하고, 보이지 않는 페달 상태를 추측해 단정하지 마세요. 채널 간 시점·상황이 어긋나면 그 차이를 unverifiedPoints에 적으세요. 해당 각도 채널이 없으면 관련 내용을 지어내지 마세요.',
     '',
     '[사건 정보]',
     '- 의뢰인 진술: ' + (narrative || '(미입력)'),
@@ -716,11 +725,12 @@ module.exports = async function handler(req, res) {
 
   // 영상 채널 목록 = 주 채널(A·B·W) + 추가 각도 채널(extraChannels)
   const channels = [];
-  if (aFrames.length) channels.push({ role: 'A', angle: cleanAngle(body.aAngle, '전방'), primary: true, frames: aFrames });
-  if (bFrames.length) channels.push({ role: 'B', angle: cleanAngle(body.bAngle, '전방'), primary: true, frames: bFrames });
-  if (wFrames.length) channels.push({ role: 'W', angle: cleanAngle(body.wAngle, '전방'), primary: true, frames: wFrames });
+  if (aFrames.length) channels.push({ role: 'A', angle: cleanAngle('A', body.aAngle, '전방'), primary: true, frames: aFrames });
+  if (bFrames.length) channels.push({ role: 'B', angle: cleanAngle('B', body.bAngle, '전방'), primary: true, frames: bFrames });
+  if (wFrames.length) channels.push({ role: 'W', angle: cleanAngle('W', body.wAngle, '전방'), primary: true, frames: wFrames });
 
   // 추가 채널 검증: role은 A|B|W만 허용, angle은 허용 한국어 라벨만(아니면 '기타'), 영상 채널 합계 최대 5개(초과분은 잘라냄)
+  // 역할별 허용 각도: A·B는 페달 포함 6종, W(목격 차량·CCTV)는 페달 없이 5종 — W에 '페달'이 들어오면 '기타'로 보정한다.
   let droppedChannels = 0;
   let invalidChannels = 0;
   const extraRaw = Array.isArray(body.extraChannels) ? body.extraChannels.slice(0, 16) : [];
@@ -731,7 +741,7 @@ module.exports = async function handler(req, res) {
     if (role !== 'A' && role !== 'B' && role !== 'W') { invalidChannels++; return; }
     const frames = parseFrames(item.frames);
     if (!frames.length) return;
-    extras.push({ role, angle: cleanAngle(item.angle, '기타'), primary: false, frames });
+    extras.push({ role, angle: cleanAngle(role, item.angle, '기타'), primary: false, frames });
   });
   extras.forEach(ch => {
     if (channels.length >= MAX_VIDEO_CHANNELS) { droppedChannels++; return; }

@@ -938,7 +938,7 @@
         </div>
       </div>
       <div class="channel-summary" id="channelSummary" style="display:none;" aria-live="polite"></div>
-      <div class="upload-help" style="margin-top:6px;">영상은 A·B·목격·CCTV 합쳐 최대 5개까지 · 후방·좌측·우측·페달 영상은 각 카드의 <b>＋ 추가</b> 버튼으로 붙일 수 있어요. (장면 수는 영상 개수에 맞춰 자동 조절 · 합계 최대 12장)</div>
+      <div class="upload-help" style="margin-top:6px;">영상은 A·B·목격·CCTV 합쳐 최대 5개까지 · 후방·좌측·우측 영상(페달은 A·B차량 블랙박스만)은 각 카드의 <b>＋ 추가</b> 버튼으로 붙일 수 있어요. (장면 수는 영상 개수에 맞춰 자동 조절 · 합계 최대 12장)</div>
     </div>
       </div>
 
@@ -2294,7 +2294,7 @@ function initTabs() {
 }
 
 /* ===================== AI 자동 판독 (장면 추출 → /api/analyze → 인라인 분석서) ===================== */
-// 영상 채널: 주 채널 3개(A·B·W) + 각 카드의 '+ 추가' 버튼으로 붙이는 후방·좌측·우측·페달·기타 채널
+// 영상 채널: 주 채널 3개(A·B·W) + 각 카드의 '+ 추가' 버튼으로 붙이는 후방·좌측·우측·기타(페달은 A·B차량만) 채널
 const AI_STATE = {
   channels: [],
   photos: [],
@@ -2318,6 +2318,12 @@ const AI_ROLE_LABEL = { A: 'A차량', B: 'B차량', W: '목격 차량·CCTV' };
 const AI_ROLE_SHORT = { A: 'A', B: 'B', W: '목격' };
 const AI_ANGLES = ['전방', '후방', '좌측', '우측', '페달', '기타'];
 const AI_EXTRA_ANGLES = ['후방', '좌측', '우측', '페달', '기타'];
+// '페달' 각도는 A·B 당사자 차량 블랙박스 전용 — 목격 차량·CCTV(W)는 제3자 시점이라 운전자 페달을 찍은 영상이 될 수 없으므로 W 선택지에서는 뺀다.
+const AI_ANGLES_W = ['전방', '후방', '좌측', '우측', '기타'];
+const AI_EXTRA_ANGLES_W = ['후방', '좌측', '우측', '기타'];
+function aiAnglesFor(role) { return role === 'W' ? AI_ANGLES_W : AI_ANGLES; }
+function aiExtraAnglesFor(role) { return role === 'W' ? AI_EXTRA_ANGLES_W : AI_EXTRA_ANGLES; }
+function aiSafeAngle(role, angle) { return (role === 'W' && angle === '페달') ? '기타' : angle; }
 const AI_MAX_WIDTH = 960;
 const AI_JPEG_QUALITY = 0.72;
 const AI_PAYLOAD_BUDGET = 3.4 * 1024 * 1024;
@@ -2540,7 +2546,7 @@ function aiChannelCount() {
 }
 
 // 영상 개수별 장면 수 예산: 1개 10장 · 2개 6장 · 3개 4장 · 4개 3장 · 5개 2장 (모든 영상 합계 최대 12장)
-// 5개일 때는 남는 2장을 '전방' → '페달' 순으로 +1장씩 우선 배정한다.
+// 5개일 때는 남는 2장을 '전방' → '페달'(A·B차량만) 순으로 +1장씩 우선 배정한다.
 function aiFrameBudget() {
   const list = aiAttachedChannels();
   const n = list.length;
@@ -2763,7 +2769,7 @@ function aiInitPrimaryChannels() {
 
     const box = el('angleChips' + role);
     if (box) {
-      box.innerHTML = AI_ANGLES.map(a =>
+      box.innerHTML = aiAnglesFor(role).map(a =>
         '<button type="button" class="angle-chip' + (a === ch.angle ? ' on' : '') + '" role="radio" aria-checked="' + (a === ch.angle ? 'true' : 'false') + '" data-angle="' + a + '">' + a + '</button>'
       ).join('');
       box.addEventListener('click', e => {
@@ -2788,8 +2794,9 @@ function aiInitPrimaryChannels() {
 
 function aiNextExtraAngle(role) {
   const used = new Set(aiRoleChannels(role).map(c => c.angle));
-  for (let i = 0; i < AI_EXTRA_ANGLES.length; i++) {
-    if (!used.has(AI_EXTRA_ANGLES[i])) return AI_EXTRA_ANGLES[i];
+  const pool = aiExtraAnglesFor(role);
+  for (let i = 0; i < pool.length; i++) {
+    if (!used.has(pool[i])) return pool[i];
   }
   return '기타';
 }
@@ -2812,7 +2819,7 @@ function addExtraChannelRow(role) {
     '<div class="extra-head">' +
       '<span class="extra-tag">＋ 추가 영상</span>' +
       '<select class="extra-angle" id="extraAngle' + id + '" aria-label="' + AI_ROLE_LABEL[role] + ' 추가 영상 각도">' +
-        AI_EXTRA_ANGLES.map(a => '<option value="' + a + '"' + (a === defAngle ? ' selected' : '') + '>' + a + '</option>').join('') +
+        aiExtraAnglesFor(role).map(a => '<option value="' + a + '"' + (a === defAngle ? ' selected' : '') + '>' + a + '</option>').join('') +
       '</select>' +
       '<label class="btn btn-mini extra-pick" for="mediaInput' + id + '">🎬 영상 선택</label>' +
       '<input type="file" id="mediaInput' + id + '" accept="video/*" hidden>' +
@@ -2922,10 +2929,10 @@ function aiPayloadToBody(cur, narrative, hints) {
     wFrames: w ? w.frames.map(framify) : [],
     aAngle: a ? a.angle : '전방',
     bAngle: b ? b.angle : '전방',
-    wAngle: w ? w.angle : '전방',
+    wAngle: w ? aiSafeAngle('W', w.angle) : '전방',
     extraChannels: cur.channels
       .filter(c => c.id !== 'A' && c.id !== 'B' && c.id !== 'W')
-      .map(c => ({ role: c.role, angle: c.angle, frames: c.frames.map(framify) })),
+      .map(c => ({ role: c.role, angle: aiSafeAngle(c.role, c.angle), frames: c.frames.map(framify) })),
     photos: cur.photos.map(p => ({ label: p.label, dataUrl: p.dataUrl })),
     narrative: narrative,
     accidentTypeHint: hints.accidentTypeHint,
