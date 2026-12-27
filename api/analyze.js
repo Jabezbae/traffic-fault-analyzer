@@ -7,14 +7,19 @@ const crypto = require('crypto');
  *
  * POST /api/analyze
  *   body: {
- *     aFrames: [{ timestamp, dataUrl }],   // A차량(본인·기준) 블랙박스에서 추출한 장면 (시간순)
- *     bFrames: [{ timestamp, dataUrl }],   // B차량(상대) 블랙박스 장면 (선택)
- *     wFrames: [{ timestamp, dataUrl }],   // 목격 차량·CCTV(제3자 시점) 영상 장면 (선택)
+ *     aFrames: [{ timestamp, dataUrl }],   // A차량(본인·기준) 블랙박스 영상의 주 채널 장면 (시간순)
+ *     bFrames: [{ timestamp, dataUrl }],   // B차량(상대) 블랙박스 주 채널 장면 (선택)
+ *     wFrames: [{ timestamp, dataUrl }],   // 목격 차량·CCTV(제3자 시점) 주 채널 장면 (선택)
+ *     aAngle, bAngle, wAngle: string,     // 주 채널 촬영 각도: 전방|후방|좌측|우측|페달|기타 (기본 전방)
+ *     extraChannels: [{ role: 'A'|'B'|'W', angle: '후방'|'좌측'|'우측'|'페달'|'기타', frames: [{ timestamp, dataUrl }] }],
+ *                                          // 추가 각도 채널 (선택 · 영상 채널 합계 최대 5개 · 영상 장면 합계 최대 12장)
  *     photos:  [{ label, dataUrl }],       // 현장·파손 사진 (선택, 최대 4장)
  *     narrative: string,                   // 사고 경위 · 의뢰인 진술
  *     accidentTypeHint: string,            // 사용자가 고른 사고 유형 (참고용)
  *     placeHint: string                    // 사고 장소·도로 환경 메모 (참고용)
  *   }
+ *
+ * aAngle·extraChannels를 빼고 기존처럼 aFrames/bFrames/wFrames만 보내도 그대로 동작한다(하위 호환 · 전부 '전방'으로 간주).
  *
  * 환경변수 GEMINI_API_KEY 는 Vercel 암호화 Environment Variable 로만 보관합니다.
  * 키 값은 어떤 응답·로그·오류 메시지에도 담지 않습니다.
@@ -27,8 +32,14 @@ const PRIMARY_MODEL = process.env.GEMINI_PRIMARY_MODEL || 'gemini-3.5-flash-lite
 const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite';
 const MAX_BODY_CHARS = 4.2 * 1024 * 1024; // Vercel 4.5MB 요청 제한보다 조금 아래
 const MAX_FRAMES_PER_SIDE = 12;
+const MAX_VIDEO_CHANNELS = 5;        // A + B + 목격·CCTV(추가 채널 포함) 합계 영상 채널 상한
+const MAX_TOTAL_VIDEO_FRAMES = 12;   // 모든 영상 채널의 장면 합계 상한 (사진 제외)
 const MAX_PHOTOS = 4;
 const MODEL_TIMEOUT_MS = 48000;
+const ALLOWED_ANGLES = ['전방', '후방', '좌측', '우측', '페달', '기타'];
+const ROLE_ORDER = { A: 0, B: 1, W: 2 };
+const ROLE_NAME = { A: 'A차량', B: 'B차량', W: '목격 차량·CCTV' };
+const ROLE_SHORT = { A: 'A', B: 'B', W: '목격' };
 
 /* ============================================================================
  * 무료 AI 분석 하루 5회 제한 (한국시간 Asia/Seoul 자정 YYYY-MM-DD 기준)
@@ -307,21 +318,65 @@ function isAllowedOrigin(req) {
   }
 }
 
-function buildPrompt({ aFrames, bFrames, wFrames, photos, narrative, accidentTypeHint, placeHint }) {
-  const aTimes = aFrames.map(f => f.timestamp).join(', ') || '(없음)';
-  const bTimes = bFrames.map(f => f.timestamp).join(', ') || '(없음)';
-  const wTimes = wFrames.map(f => f.timestamp).join(', ') || '(없음)';
+function cleanAngle(v, fallback) {
+  const s = cleanText(v, 10);
+  return ALLOWED_ANGLES.includes(s) ? s : fallback;
+}
+
+function channelLabel(ch) {
+  return (ROLE_NAME[ch.role] || ch.role) + ' · ' + ch.angle;
+}
+
+function channelSummaryText(channels) {
+  // 예: A(전방·페달) / B(후방) / 목격 0
+  return ['A', 'B', 'W'].map(role => {
+    const angles = channels.filter(c => c.role === role).map(c => c.angle);
+    return angles.length ? ROLE_SHORT[role] + '(' + angles.join('·') + ')' : ROLE_SHORT[role] + ' 0';
+  }).join(' / ');
+}
+
+function pickEven(arr, n) {
+  if (arr.length <= n) return arr.slice();
+  if (n <= 1) return arr.slice(0, 1);
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(arr[Math.round(i * (arr.length - 1) / (n - 1))]);
+  return out;
+}
+
+// 영상 채널 장면 합계가 상한(12장)을 넘으면 장면이 많은 채널부터 1장씩 덜어 전체 상한을 지킨다.
+function trimChannelsToTotal(channels, maxTotal) {
+  let total = channels.reduce((s, c) => s + c.frames.length, 0);
+  let guard = 0;
+  while (total > maxTotal && guard++ < 200) {
+    let idx = -1, best = 1;
+    channels.forEach((c, i) => { if (c.frames.length > best) { best = c.frames.length; idx = i; } });
+    if (idx < 0) break;
+    const c = channels[idx];
+    c.frames = pickEven(c.frames, c.frames.length - 1);
+    total -= 1;
+  }
+  return channels;
+}
+
+function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint }) {
   const photoLabels = photos.map(p => p.timestamp).join(', ') || '(없음)';
+  const summary = channelSummaryText(channels);
+  const channelLines = channels.map(ch =>
+    '- ' + channelLabel(ch) + (ch.primary ? ' (주 영상)' : ' (추가 채널)') + ': ' + ch.frames.length + '장 (타임스탬프: ' +
+    (ch.frames.map(f => f.timestamp).join(', ') || '(없음)') + ')'
+  );
+  const orderLine = channels.map(ch => '[' + channelLabel(ch) + ']').join(' → ') + (photos.length ? ' → 현장·파손 사진' : '');
 
   return [
     '당신은 대한민국 교통사고감정사(교통사고 과실비율 판독 전문가)의 판독을 돕는 AI 분석관입니다.',
     '아래에 A차량(본인·기준 차량) 블랙박스 영상에서 시간순으로 추출한 장면 사진, B차량(상대) 영상 장면(있으면), 목격 차량·CCTV(제3자 시점) 영상 장면(있으면), 현장·파손 사진, 의뢰인 진술이 주어집니다. A 또는 B 한쪽 영상만 제공돼도 정상적으로 분석하며(양쪽 다 있으면 정밀도 상승), 당사자 영상 없이 목격 차량·CCTV 장면만 제공돼도 분석합니다. 3대 이상 연쇄 추돌(다중 추돌) 정황도 함께 판단합니다.',
+    '각 차량·목격 자료에는 전방 외에 후방·좌측·우측·페달·기타 각도의 추가 채널 영상이 함께 제공될 수 있습니다. 프레임 라벨([A차량 · 페달 프레임 1 · 00:07] 등)로 어느 차량의 어느 각도 채널인지 구분하세요.',
     '이를 근거로 「자동차사고 과실비율 인정기준」(손해보험협회)과 대한민국 도로교통법·판례에 비추어 과실비율 1차 분석서를 JSON으로 작성하세요.',
     '',
     '[반드시 지킬 원칙 — 과학수사 감정의 엄격한 정직성]',
     '1. 사진에서 직접 확인한 사실만 keyEvidence에 적으세요. 번호판·간판·차종 등 흐릿하거나 가려진 글자는 절대 추측해서 읽지 말고, 필요하면 unverifiedPoints에 적으세요.',
     '2. 방향지시등 점등, 접촉 여부, 정확한 속도, 안전거리(m), 신호 색, 운전자 시선처럼 사진만으로 확정할 수 없는 것은 단정하지 말고 unverifiedPoints에 적으세요.',
-    '3. 한쪽 영상만 있어도 분석은 정상 진행합니다. B차량 영상이 없으면 B차량의 시점·행동은 A영상에 보이는 범위에서만 판단하고 그 한계를 unverifiedPoints에 밝히세요. B차량 영상이 없으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "B차량 영상 미제공"이라고 적으세요. A차량 영상이 없고 B차량 영상만 있으면 반대로 A차량의 행동을 B영상에 보이는 범위에서만 판단하고 sameIncidentCheck.verdict는 "확인 불가", note에는 "A차량 영상 미제공"이라고 적으세요. A·B 당사자 영상이 모두 없고 목격 차량·CCTV 프레임만 있으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "A·B차량 영상 미제공 — 목격·CCTV만 제공"이라고 적으세요.',
+    '3. 한쪽 영상만 있어도 분석은 정상 진행합니다. B차량(어느 각도든 B채널 영상)이 없으면 B차량의 시점·행동은 A영상에 보이는 범위에서만 판단하고 그 한계를 unverifiedPoints에 밝히세요. B차량 영상이 없으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "B차량 영상 미제공"이라고 적으세요. A차량(어느 각도든 A채널 영상)이 없고 B차량 영상만 있으면 반대로 A차량의 행동을 B영상에 보이는 범위에서만 판단하고 sameIncidentCheck.verdict는 "확인 불가", note에는 "A차량 영상 미제공"이라고 적으세요. A·B 당사자 영상이 모두 없고 목격 차량·CCTV 프레임만 있으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "A·B차량 영상 미제공 — 목격·CCTV만 제공"이라고 적으세요.',
     '4. sameIncidentCheck는 A와 B 프레임이 같은 장소·차량·상황(같은 사고)인지 비교한 결과입니다. 날씨·도로구조·차량이 뚜렷이 다르면 "불일치 가능"으로 하고 그 근거를 note에 적으세요.',
     '5. faultA, faultB는 0~100 정수이고 합이 정확히 100이어야 합니다. A는 A차량(본인·기준 차량), B는 B차량(상대 차량) 기준이며 한쪽 영상만 제공돼도 이 구도를 유지하세요. 진로변경·신호위반·중앙선 침범 등 명백한 위반이 있으면 그 차량의 과실을 높게 잡고, 영상이 빈약하면 신중한 중간값과 낮은 confidence를 주세요.',
     '6. timeline의 time은 제공된 프레임 타임스탬프(예: 00:07)를 쓰고, 프레임 사이 구간은 "약 00:05~00:08"처럼 표현하세요.',
@@ -339,33 +394,28 @@ function buildPrompt({ aFrames, bFrames, wFrames, photos, narrative, accidentTyp
     '17. 간이 속도·차간거리·제동 검토(speedDistanceNote): 노면 차선·고정 시설물·타임스탬프 간격을 기준으로 대략적인 정황만 한글로 간결히 적으세요. 보정 근거가 충분하지 않으면 정확한 km/h 속도 수치를 지어내지 말고 "정확한 속도 산출을 위한 보정 불가 — 추정치 한계"라고 분명히 밝히세요.',
     '18. 권장 정밀 감정 도구(recommendedForensicTools): 이 사고에 실제로 도움이 되는 도구만 1~3개 골라 추천하세요. 4개를 모두 나열하지 마세요. name은 반드시 다음 중 하나: "PC-Crash"(다중 추돌·연쇄 추돌, 복합 각도·속도 재구성), "MADYMO (마디모)"(저속 경미 후미추돌·측면 스침 + 부상 분쟁), "Kinovea (키노비아)"(블랙박스 프레임 단위 시간·거리·신호·제동 계측), "EDR 분석"(중대 충격·급가속·제동 시점 다툼). reason에는 이 사고에 그 도구가 필요한 이유를 한국어 한 줄로 쓰세요.',
     '19. 목격 차량·CCTV(제3자 시점) 프레임: 목격 차량 블랙박스·매장/도로 CCTV에서 추출한 제3자 시점의 객관적 자료입니다. 접촉 여부, 차로 위치, 신호 시점, 선진입 여부, 속도 정황을 검증하고 A·B 진술·프레임과 교차 확인하는 데 활용하세요. 목격 차량 자체를 A차량이나 B차량으로 혼동하지 마세요 — 목격 차량은 A·B와 별개의 제3의 차량이며, 과실비율은 어디까지나 A차량(본인·기준)과 B차량(상대) 사이의 비율입니다. 목격·CCTV 장면에서 확인된 사실은 keyEvidence와 timeline(필요하면 "목격·CCTV" 시점이라고 표시)에 반영하고, A·B 진술·프레임과 다르면 그 차이를 unverifiedPoints에 적으세요. 목격·CCTV 프레임이 없으면 이 항목과 관련해 지어내지 마세요.',
+    '20. 멀티 채널(전방·후방·좌측·우측·페달·기타) 교차 판독: 같은 사고를 여러 각도 채널에서 촬영한 장면이 함께 제공되면, 각 프레임 앞 라벨의 차량(A차량·B차량·목격 차량·CCTV)과 촬영 각도를 먼저 확인하고 시간 순서대로 교차 대조하세요. 목격 차량·CCTV 채널은 A차량이나 B차량으로 혼동하지 마세요. · [후방] 채널: 추돌 직전 후행 차량의 감속 여부·안전거리·접근 속도·급접근 여부를 확인해 keyEvidence에 적으세요. · [좌측]·[우측] 채널: 차선 실선/점선 침범 여부, 진로변경 시작 시점, 방향지시등 점등, 사각지대 진입 여부를 전방 채널과 교차 판독하세요. · [페달] 채널: 브레이크 페달과 가속 페달 중 어느 것을 밟았는지 그 시점을 구분하고, 급발진 주장에 대한 페달 오조작 가능성과 제동 시작 타이밍을 기록하세요. 다만 영상에서 페달이 명확히 보이지 않으면 반드시 "페달 미확인"으로 unverifiedPoints에 기재하고, 보이지 않는 페달 상태를 추측해 단정하지 마세요. 채널 간 시점·상황이 어긋나면 그 차이를 unverifiedPoints에 적으세요. 해당 각도 채널이 없으면 관련 내용을 지어내지 마세요.',
     '',
     '[사건 정보]',
     '- 의뢰인 진술: ' + (narrative || '(미입력)'),
     '- 사고 장소·도로 환경(입력): ' + (placeHint || '(미입력)'),
     '- 사용자가 고른 사고유형(참고용, 틀릴 수 있음): ' + (accidentTypeHint || '(미선택)'),
-    '- A차량 프레임: ' + aFrames.length + '장 (타임스탬프: ' + aTimes + ')',
-    '- B차량 프레임: ' + bFrames.length + '장 (타임스탬프: ' + bTimes + ')',
-    '- 목격 차량·CCTV 프레임: ' + wFrames.length + '장 (타임스탬프: ' + wTimes + ')',
+    '- 업로드 영상 채널: ' + summary + ' (총 ' + channels.length + '개 채널 · 영상 장면 합계 ' + channels.reduce((s, c) => s + c.frames.length, 0) + '장)',
+    ...(channelLines.length ? channelLines : ['- 영상 채널 없음 (영상 프레임 미제공)']),
     '- 현장·파손 사진: ' + photos.length + '장 (' + photoLabels + ')',
     '',
-    '아래 이미지 순서: A차량 프레임 → B차량 프레임 → 목격 차량·CCTV 프레임 → 현장·파손 사진. 각 이미지 앞 문장으로 구분합니다.'
+    '아래 이미지 순서: ' + (orderLine || '현장·파손 사진만 제공') + '. 각 이미지 앞 문장으로 채널·순서를 구분합니다.'
   ].join('\n');
 }
 
-function buildParts(prompt, aFrames, bFrames, wFrames, photos) {
+function buildParts(prompt, channels, photos) {
   const parts = [{ text: prompt }];
-  aFrames.forEach((f, i) => {
-    parts.push({ text: '[A차량 프레임 ' + (i + 1) + ' · ' + f.timestamp + ']' });
-    parts.push({ inlineData: { mimeType: f.mime, data: f.data } });
-  });
-  bFrames.forEach((f, i) => {
-    parts.push({ text: '[B차량 프레임 ' + (i + 1) + ' · ' + f.timestamp + ']' });
-    parts.push({ inlineData: { mimeType: f.mime, data: f.data } });
-  });
-  wFrames.forEach((f, i) => {
-    parts.push({ text: '[목격 차량·CCTV 프레임 ' + (i + 1) + ' · ' + f.timestamp + ']' });
-    parts.push({ inlineData: { mimeType: f.mime, data: f.data } });
+  channels.forEach(ch => {
+    const label = channelLabel(ch);
+    ch.frames.forEach((f, i) => {
+      parts.push({ text: '[' + label + ' 프레임 ' + (i + 1) + ' · ' + f.timestamp + ']' });
+      parts.push({ inlineData: { mimeType: f.mime, data: f.data } });
+    });
   });
   photos.forEach((p, i) => {
     parts.push({ text: '[현장·파손 사진 ' + (i + 1) + ' · ' + p.timestamp + ']' });
@@ -657,16 +707,47 @@ module.exports = async function handler(req, res) {
   const accidentTypeHint = cleanText(body.accidentTypeHint, 200);
   const placeHint = cleanText(body.placeHint, 300);
 
-  const aFrames = (Array.isArray(body.aFrames) ? body.aFrames : []).slice(0, MAX_FRAMES_PER_SIDE).map((f, i) => parseImage(f, i, 'frame')).filter(Boolean);
-  const bFrames = (Array.isArray(body.bFrames) ? body.bFrames : []).slice(0, MAX_FRAMES_PER_SIDE).map((f, i) => parseImage(f, i, 'frame')).filter(Boolean);
-  const wFrames = (Array.isArray(body.wFrames) ? body.wFrames : []).slice(0, MAX_FRAMES_PER_SIDE).map((f, i) => parseImage(f, i, 'frame')).filter(Boolean);
+  // 주 채널(A·B·W · 하위 호환): 기존 aFrames/bFrames/wFrames + 선택 각도 aAngle/bAngle/wAngle(기본 '전방')
+  const parseFrames = arr => (Array.isArray(arr) ? arr : []).slice(0, MAX_FRAMES_PER_SIDE).map((f, i) => parseImage(f, i, 'frame')).filter(Boolean);
+  const aFrames = parseFrames(body.aFrames);
+  const bFrames = parseFrames(body.bFrames);
+  const wFrames = parseFrames(body.wFrames);
   const photos = (Array.isArray(body.photos) ? body.photos : []).slice(0, MAX_PHOTOS).map((p, i) => parseImage(p, i, 'photo')).filter(Boolean);
 
-  if (aFrames.length + bFrames.length + wFrames.length + photos.length === 0 && narrative.length < 10) {
+  // 영상 채널 목록 = 주 채널(A·B·W) + 추가 각도 채널(extraChannels)
+  const channels = [];
+  if (aFrames.length) channels.push({ role: 'A', angle: cleanAngle(body.aAngle, '전방'), primary: true, frames: aFrames });
+  if (bFrames.length) channels.push({ role: 'B', angle: cleanAngle(body.bAngle, '전방'), primary: true, frames: bFrames });
+  if (wFrames.length) channels.push({ role: 'W', angle: cleanAngle(body.wAngle, '전방'), primary: true, frames: wFrames });
+
+  // 추가 채널 검증: role은 A|B|W만 허용, angle은 허용 한국어 라벨만(아니면 '기타'), 영상 채널 합계 최대 5개(초과분은 잘라냄)
+  let droppedChannels = 0;
+  let invalidChannels = 0;
+  const extraRaw = Array.isArray(body.extraChannels) ? body.extraChannels.slice(0, 16) : [];
+  const extras = [];
+  extraRaw.forEach(item => {
+    if (!item || typeof item !== 'object') { invalidChannels++; return; }
+    const role = typeof item.role === 'string' ? item.role.trim().toUpperCase() : '';
+    if (role !== 'A' && role !== 'B' && role !== 'W') { invalidChannels++; return; }
+    const frames = parseFrames(item.frames);
+    if (!frames.length) return;
+    extras.push({ role, angle: cleanAngle(item.angle, '기타'), primary: false, frames });
+  });
+  extras.forEach(ch => {
+    if (channels.length >= MAX_VIDEO_CHANNELS) { droppedChannels++; return; }
+    channels.push(ch);
+  });
+  // 정리: A → B → W 역할 순(같은 역할 안에서는 주 채널 먼저, 추가 채널은 들어온 순서 — 정렬은 안정적)
+  channels.sort((x, y) => ROLE_ORDER[x.role] - ROLE_ORDER[y.role]);
+  // 모든 영상 채널의 장면 합계 안전 상한(12장) — 초과 시 장면이 많은 채널부터 고르게 덜어낸다.
+  trimChannelsToTotal(channels, MAX_TOTAL_VIDEO_FRAMES);
+
+  const totalVideoFrames = channels.reduce((s, c) => s + c.frames.length, 0);
+  if (totalVideoFrames + photos.length === 0 && narrative.length < 10) {
     return json(res, 400, { ok: false, error: '분석할 블랙박스 장면·사진이 없고 진술도 짧습니다. 영상(목격 차량·CCTV 포함)을 올리거나 사고 경위를 10자 이상 적어 주세요.' });
   }
 
-  const totalBase64 = [...aFrames, ...bFrames, ...wFrames, ...photos].reduce((s, f) => s + f.data.length, 0);
+  const totalBase64 = [...channels.flatMap(c => c.frames), ...photos].reduce((s, f) => s + f.data.length, 0);
   if (totalBase64 > 4.0 * 1024 * 1024) {
     return json(res, 413, { ok: false, error: '이미지 용량 합이 너무 큽니다. 구간을 좁혀 장면 수를 줄여 다시 시도해 주세요.' });
   }
@@ -715,8 +796,8 @@ module.exports = async function handler(req, res) {
     else DAILY_STORE.set(storeKey, prevEntry);
   };
 
-  const prompt = buildPrompt({ aFrames, bFrames, wFrames, photos, narrative, accidentTypeHint, placeHint });
-  const parts = buildParts(prompt, aFrames, bFrames, wFrames, photos);
+  const prompt = buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint });
+  const parts = buildParts(prompt, channels, photos);
 
   // ---- Gemini 호출 (기본 모델 → 한도/과부하 시 Lite 폴백) ----
   const attempts = [];
@@ -778,7 +859,17 @@ module.exports = async function handler(req, res) {
       model: usedModel || PRIMARY_MODEL,
       requestedModel: attempts.length > 1 ? FALLBACK_MODEL : PRIMARY_MODEL,
       fallbackUsed: attempts.length > 1,
-      frames: { a: aFrames.length, b: bFrames.length, w: wFrames.length, photos: photos.length },
+      frames: {
+        a: channels.filter(c => c.role === 'A').reduce((s, c) => s + c.frames.length, 0),
+        b: channels.filter(c => c.role === 'B').reduce((s, c) => s + c.frames.length, 0),
+        w: channels.filter(c => c.role === 'W').reduce((s, c) => s + c.frames.length, 0),
+        photos: photos.length
+      },
+      channelSummary: channelSummaryText(channels),
+      channels: channels.map(c => ({ role: c.role, angle: c.angle, primary: !!c.primary, frames: c.frames.length })),
+      videoChannels: channels.length,
+      droppedChannels: droppedChannels,
+      invalidChannels: invalidChannels,
       usage: {
         promptTokens: usage.promptTokenCount || null,
         outputTokens: usage.candidatesTokenCount || null,

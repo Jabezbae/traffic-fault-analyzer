@@ -399,6 +399,65 @@
   .attach-actions { display: flex; gap: 5px; flex-shrink: 0; }
   .btn-mini { padding: 6px 9px; font-size: 11.5px; border-radius: 8px; min-height: 34px; }
   .btn-danger-soft { color: var(--danger); border-color: var(--danger); background: transparent; }
+  /* STEP 01: 촬영 각도 선택 · 추가 채널(후방·좌측·우측·페달) 영상 */
+  .angle-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .angle-cap { font-size: 11px; font-weight: 700; color: var(--muted); flex-shrink: 0; }
+  .angle-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+  .angle-chip {
+    font-family: inherit; font-size: 11.5px; font-weight: 700; line-height: 1;
+    padding: 6px 9px; min-height: 30px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+    cursor: pointer; transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  }
+  .angle-chip.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .extra-channels { display: grid; gap: 8px; margin-top: 8px; }
+  .extra-channels:empty { display: none; }
+  .extra-channel {
+    border: 1px solid var(--border); border-radius: 11px;
+    background: var(--surface-2); padding: 8px 9px;
+  }
+  .extra-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .extra-tag { font-size: 11px; font-weight: 800; color: var(--navy); }
+  .extra-angle {
+    font-family: inherit; font-size: 12px; font-weight: 700; min-height: 32px;
+    padding: 4px 6px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text);
+  }
+  .extra-pick { cursor: pointer; }
+  .extra-remove {
+    margin-left: auto; flex-shrink: 0;
+    width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--danger); font-family: inherit; font-size: 14px; font-weight: 800;
+    cursor: pointer; line-height: 1;
+  }
+  .extra-name {
+    margin-top: 5px; font-size: 11.5px; font-weight: 600; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .extra-name.ok { color: var(--ok); }
+  .extra-video {
+    display: block; width: 100%; max-height: 190px; margin-top: 6px;
+    border-radius: 8px; background: #000;
+  }
+  .add-channel-btn {
+    display: inline-flex; align-items: center; gap: 4px; margin-top: 10px;
+    padding: 7px 11px; min-height: 34px; font-family: inherit;
+    font-size: 11.5px; font-weight: 800; color: var(--navy);
+    background: var(--navy-soft); border: 1px dashed var(--navy); border-radius: 9px; cursor: pointer;
+  }
+  .add-channel-btn:active { transform: scale(0.985); }
+  .channel-summary {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+    margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border);
+  }
+  .channel-summary-cap { font-size: 11px; font-weight: 700; color: var(--muted); margin-right: 2px; }
+  .channel-badge {
+    font-size: 11px; font-weight: 800; line-height: 1.2; padding: 4px 8px; border-radius: 999px;
+    border: 1px solid var(--navy); background: var(--navy-soft); color: var(--navy);
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .channel-badge.off { border-color: var(--border); background: var(--surface); color: var(--muted); }
+  .channel-sep { font-size: 11px; color: var(--muted); }
   .photo-row {
     display: flex; gap: 8px; overflow-x: auto;
     margin-top: 8px; padding-bottom: 4px;
@@ -743,6 +802,10 @@
             <input id="mediaInputA" type="file" accept="video/*,image/*" multiple>
           </label>
           <div class="upload-help">MP4·MOV 영상(사진도 가능) · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
+          <div class="angle-row">
+            <span class="angle-cap">촬영 각도</span>
+            <div class="angle-chips" id="angleChipsA" role="radiogroup" aria-label="A차량 주 영상 촬영 각도"></div>
+          </div>
           <div class="attach-status" id="attachStatusA" style="display:none;">
             <div class="attach-line">
               <span class="attach-badge">✔ 첨부 완료</span>
@@ -763,6 +826,8 @@
             <div class="ai-strip-head" id="aiStripHeadA"><span>🤖 AI 판독용 장면 <b id="aiStripCountA">0</b>장</span><span class="ai-range-txt" id="aiStripRangeA"></span></div>
             <div class="ai-strip" id="aiStripA"></div>
           </div>
+          <div class="extra-channels" id="extraChannelsA"></div>
+          <button type="button" class="add-channel-btn" id="addChannelBtnA">＋ 후방·측면·페달 영상 추가 (선택)</button>
         </div>
 
         <div>
@@ -777,6 +842,10 @@
             <input id="mediaInputB" type="file" accept="video/*,image/*" multiple>
           </label>
           <div class="upload-help">1대 영상만 있어도 분석 가능 · 양쪽 다 있으면 정밀도 상승<br>MP4·MOV 영상(사진도 가능) · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
+          <div class="angle-row">
+            <span class="angle-cap">촬영 각도</span>
+            <div class="angle-chips" id="angleChipsB" role="radiogroup" aria-label="B차량 주 영상 촬영 각도"></div>
+          </div>
           <div class="attach-status" id="attachStatusB" style="display:none;">
             <div class="attach-line">
               <span class="attach-badge">✔ 첨부 완료</span>
@@ -797,6 +866,8 @@
             <div class="ai-strip-head" id="aiStripHeadB"><span>🤖 AI 판독용 장면 <b id="aiStripCountB">0</b>장</span><span class="ai-range-txt" id="aiStripRangeB"></span></div>
             <div class="ai-strip" id="aiStripB"></div>
           </div>
+          <div class="extra-channels" id="extraChannelsB"></div>
+          <button type="button" class="add-channel-btn" id="addChannelBtnB">＋ 후방·측면·페달 영상 추가 (선택)</button>
         </div>
 
         <div>
@@ -811,6 +882,10 @@
             <input id="mediaInputW" type="file" accept="video/*,image/*" multiple>
           </label>
           <div class="upload-help">MP4·MOV 영상(사진도 가능) · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
+          <div class="angle-row">
+            <span class="angle-cap">촬영 각도</span>
+            <div class="angle-chips" id="angleChipsW" role="radiogroup" aria-label="목격 차량·CCTV 주 영상 촬영 각도"></div>
+          </div>
           <div class="attach-status" id="attachStatusW" style="display:none;">
             <div class="attach-line">
               <span class="attach-badge">✔ 첨부 완료</span>
@@ -831,6 +906,8 @@
             <div class="ai-strip-head" id="aiStripHeadW"><span>🤖 AI 판독용 장면 <b id="aiStripCountW">0</b>장</span><span class="ai-range-txt" id="aiStripRangeW"></span></div>
             <div class="ai-strip" id="aiStripW"></div>
           </div>
+          <div class="extra-channels" id="extraChannelsW"></div>
+          <button type="button" class="add-channel-btn" id="addChannelBtnW">＋ 추가 채널 영상 (선택)</button>
         </div>
 
         <div>
@@ -859,6 +936,8 @@
           <div class="upload-help" id="aiPhotosNote" style="margin-top:4px;"></div>
         </div>
       </div>
+      <div class="channel-summary" id="channelSummary" style="display:none;" aria-live="polite"></div>
+      <div class="upload-help" style="margin-top:6px;">영상은 A·B·목격·CCTV 합쳐 최대 5개까지 · 후방·좌측·우측·페달 영상은 각 카드의 <b>＋ 추가</b> 버튼으로 붙일 수 있어요. (장면 수는 영상 개수에 맞춰 자동 조절 · 합계 최대 12장)</div>
     </div>
       </div>
 
@@ -885,7 +964,7 @@
             <label>시작 <input type="range" id="aiStartW" min="0" max="10" step="0.1" value="0"><span class="ai-range-val" id="aiStartValW">00:00.0</span></label>
             <label>끝 <input type="range" id="aiEndW" min="0" max="10" step="0.1" value="10"><span class="ai-range-val" id="aiEndValW">00:00.0</span></label>
           </div>
-          <div class="upload-help" style="margin-top:6px;">슬라이더를 놓으면 그 구간에서 장면을 다시 추출합니다. (영상 1개 최대 10장 · 2개 8장 · 3개 6장 자동 조절)</div>
+          <div class="upload-help" style="margin-top:6px;">슬라이더를 놓으면 그 구간에서 장면을 다시 추출합니다. (영상 1개 10장 · 2개 6장 · 3개 4장 · 4개 3장 · 5개 2장 자동 조절 · 합계 최대 12장. 추가 채널 영상은 영상 전체 구간에서 추출)</div>
         </div>
 
         <label class="field-label" for="aiNarrative" style="margin-top:14px;">사고 경위 · 의뢰인 진술</label>
@@ -1706,6 +1785,7 @@ function buildFraudReportText() {
     `- A차량 블랙박스: ${state.fileNameA || '(미첨부)'} · 스냅샷 ${state.snapsA.length}장`,
     `- B차량 블랙박스: ${state.fileNameB || '(미첨부)'} · 스냅샷 ${state.snapsB.length}장`,
     ...(state.fileNameW ? [`- 목격 차량·CCTV: ${state.fileNameW} · 스냅샷 ${state.snapsW.length}장`] : []),
+    ...(typeof aiExtraChannelsText === 'function' && aiExtraChannelsText() ? [`- 추가 채널 영상: ${aiExtraChannelsText()}`] : []),
     `- 현장·파손 사진: ${state.photos.length ? state.photos.length + '장 (' + state.photos.map(p => p.name).join(', ') + ')' : '(미첨부)'}`,
     `- 1차 예상 과실: ${t.labelA} ${a}% : ${t.labelB} ${b}% (${t.name})`,
     `- 보험사기 의심 정황: ${fa.label} (${fa.count}건)${fa.count ? ' — ' + fa.names.join(', ') : ''}`,
@@ -1777,6 +1857,7 @@ function renderRatio() {
 }
 
 function bindMediaUploader(side) {
+  const ch = aiGetChannel(side);
   const input = el('mediaInput' + side);
   const preview = el('mediaPreview' + side);
   const vid = el('videoPlayer' + side);
@@ -1795,7 +1876,13 @@ function bindMediaUploader(side) {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
     const f = files[0];
+    if (!ch.fileName && aiFilledCount() >= AI_MAX_VIDEO_SLOTS) {
+      showToast('영상은 최대 5개까지 올릴 수 있어요.');
+      input.value = '';
+      return;
+    }
     state['fileName' + side] = f.name;
+    ch.fileName = f.name;
     tag.textContent = `${f.name} · ${fmtSize(f.size)}`;
     uploadBtn.style.display = 'none';
     status.style.display = 'flex';
@@ -1816,11 +1903,12 @@ function bindMediaUploader(side) {
       vid.removeAttribute('src');
       snapBtn.style.display = 'none';
     }
-    onAiMediaLoaded(side, f, currentUrl);
+    onAiMediaLoaded(ch, f, currentUrl);
   });
 
   removeBtn.addEventListener('click', () => {
     state['fileName' + side] = '';
+    ch.fileName = '';
     snapsArr.length = 0;
     if (currentUrl) { URL.revokeObjectURL(currentUrl); currentUrl = ''; }
     input.value = '';
@@ -1831,7 +1919,7 @@ function bindMediaUploader(side) {
     img.style.display = 'none';
     snapBtn.style.display = 'none';
     snapRow.innerHTML = '';
-    onAiMediaCleared(side);
+    onAiMediaCleared(ch);
     tag.textContent = '';
     preview.classList.remove('active');
     status.style.display = 'none';
@@ -1858,9 +1946,7 @@ function bindMediaUploader(side) {
   });
 }
 
-bindMediaUploader('A');
-bindMediaUploader('B');
-bindMediaUploader('W');
+// 주 채널 업로더는 영상 채널(AI_STATE.channels)이 만들어진 뒤 initAiChannels()에서 바인딩한다.
 
 function bindPhotoUploader() {
   const input = el('photoInput');
@@ -1949,6 +2035,7 @@ function buildSummaryText() {
     `- 블박A(본인): ${state.fileNameA || '(미첨부)'} / 스냅샷 ${state.snapsA.length}장`,
     `- 블박B(상대): ${state.fileNameB || '(미첨부)'} / 스냅샷 ${state.snapsB.length}장`,
     ...(state.fileNameW ? [`- 목격 차량·CCTV: ${state.fileNameW} / 스냅샷 ${state.snapsW.length}장`] : []),
+    ...(typeof aiExtraChannelsText === 'function' && aiExtraChannelsText() ? [`- 추가 채널 영상: ${aiExtraChannelsText()}`] : []),
     `- 현장·파손 사진: ${state.photos.length ? state.photos.length + '장 (' + state.photos.map(p => p.name).join(', ') + ')' : '(미첨부)'}`,
     `- 현장메모: ${el('memoInput').value.trim() || '(없음)'}`,
     ''
@@ -2206,15 +2293,10 @@ function initTabs() {
 }
 
 /* ===================== AI 자동 판독 (장면 추출 → /api/analyze → 인라인 분석서) ===================== */
+// 영상 채널: 주 채널 3개(A·B·W) + 각 카드의 '+ 추가' 버튼으로 붙이는 후방·좌측·우측·페달·기타 채널
 const AI_STATE = {
-  media: {
-    A: { url: '', isVideo: false, duration: 0, gen: 0 },
-    B: { url: '', isVideo: false, duration: 0, gen: 0 },
-    W: { url: '', isVideo: false, duration: 0, gen: 0 }
-  },
-  frames: { A: [], B: [], W: [] },
+  channels: [],
   photos: [],
-  pending: {},
   busy: false,
   report: null,
   meta: null,
@@ -2228,14 +2310,20 @@ const AI_DAILY_LIMIT = 5; // 서버(api/analyze.js DAILY_LIMIT)와 맞춰야 함
 const AI_QUOTA_KEY = 'tfa_ai_daily_quota_v1';
 const AI_KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const AI_MAX_FRAMES = 10;
-const AI_SIDES = ['A', 'B', 'W'];
+const AI_TOTAL_FRAME_CAP = 12; // 모든 영상 채널 합계 장면 상한 (사진 제외)
+const AI_MAX_VIDEO_SLOTS = 5;  // A + B + 목격·CCTV 합계 영상 슬롯 상한
+const AI_ROLES = ['A', 'B', 'W'];
+const AI_ROLE_LABEL = { A: 'A차량', B: 'B차량', W: '목격 차량·CCTV' };
+const AI_ROLE_SHORT = { A: 'A', B: 'B', W: '목격' };
+const AI_ANGLES = ['전방', '후방', '좌측', '우측', '페달', '기타'];
+const AI_EXTRA_ANGLES = ['후방', '좌측', '우측', '페달', '기타'];
 const AI_MAX_WIDTH = 960;
 const AI_JPEG_QUALITY = 0.72;
 const AI_PAYLOAD_BUDGET = 3.4 * 1024 * 1024;
 const AI_IS_STATIC_HOST = location.protocol === 'file:' || /\.github\.io$/i.test(location.hostname);
-const aiTimers = { A: 0, B: 0, W: 0 };
 let aiTypeTouched = false;
 let aiPhotoGen = 0;
+let aiExtraSeq = 0;
 
 function escHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2429,150 +2517,366 @@ function updateAiRange(side) {
   return { start: sv, end: ev };
 }
 
-function aiVideoCount() {
-  return AI_SIDES.filter(s => AI_STATE.media[s] && AI_STATE.media[s].isVideo).length;
+/* ---- 영상 채널(주 채널 A·B·W + 추가 각도 채널) 관리 ---- */
+function aiGetChannel(id) {
+  return AI_STATE.channels.find(c => c.id === id) || null;
+}
+function aiRoleChannels(role) {
+  return AI_STATE.channels.filter(c => c.role === role);
+}
+// 영상 슬롯 점유 수: 파일이 붙은 주 채널 + 추가 채널 행(빈 행도 예약 슬롯으로 계산)
+function aiSlotCount() {
+  return AI_STATE.channels.filter(c => (c.primary ? !!c.fileName : true)).length;
+}
+function aiFilledCount() {
+  return AI_STATE.channels.filter(c => !!c.fileName).length;
+}
+function aiAttachedChannels() {
+  return AI_STATE.channels.filter(c => !!c.fileName);
+}
+function aiChannelCount() {
+  return aiAttachedChannels().filter(c => c.isVideo).length;
 }
 
-// 영상이 3개면 각 6장, 2개면 8장, 1개면 10장으로 장면 수를 동적으로 조절해
-// A + B + 목격·CCTV + 사진 합계 base64가 3.4MB 예산을 넘지 않게 한다.
-function aiFrameCap() {
-  const n = aiVideoCount();
-  return n >= 3 ? 6 : (n === 2 ? 8 : AI_MAX_FRAMES);
+// 영상 개수별 장면 수 예산: 1개 10장 · 2개 6장 · 3개 4장 · 4개 3장 · 5개 2장 (모든 영상 합계 최대 12장)
+// 5개일 때는 남는 2장을 '전방' → '페달' 순으로 +1장씩 우선 배정한다.
+function aiFrameBudget() {
+  const list = aiAttachedChannels();
+  const n = list.length;
+  const map = {};
+  if (!n) return map;
+  const base = n === 1 ? AI_MAX_FRAMES : (n === 2 ? 6 : (n === 3 ? 4 : (n === 4 ? 3 : 2)));
+  list.forEach(c => { map[c.id] = base; });
+  if (n >= 5) {
+    let extra = AI_TOTAL_FRAME_CAP - base * n;
+    const pri = list
+      .filter(c => c.angle === '전방' || c.angle === '페달')
+      .sort((a, b) => (a.angle === '전방' ? 0 : 1) - (b.angle === '전방' ? 0 : 1));
+    for (let i = 0; i < pri.length && extra > 0; i++) {
+      map[pri[i].id] += 1;
+      extra -= 1;
+    }
+  }
+  return map;
+}
+function aiFrameCapFor(id) {
+  const b = aiFrameBudget();
+  return b[id] || AI_MAX_FRAMES;
 }
 
-function refreshAiFrameCaps(exceptSide) {
-  AI_SIDES.forEach(s => {
-    if (s === exceptSide) return;
-    const m = AI_STATE.media[s];
-    if (m && m.isVideo && m.url) scheduleAiExtract(s);
+function refreshAiFrameCaps(exceptId) {
+  AI_STATE.channels.forEach(c => {
+    if (c.id === exceptId) return;
+    if (c.isVideo && c.url) scheduleAiExtract(c.id);
   });
 }
 
 function showAiRanges() {
-  const any = AI_STATE.media.A.isVideo || AI_STATE.media.B.isVideo || AI_STATE.media.W.isVideo;
-  el('aiRangeBox').style.display = any ? 'block' : 'none';
-  el('aiRangeRowA').hidden = !AI_STATE.media.A.isVideo;
-  el('aiRangeRowB').hidden = !AI_STATE.media.B.isVideo;
-  el('aiRangeRowW').hidden = !AI_STATE.media.W.isVideo;
+  const anyPrimary = AI_ROLES.some(role => { const c = aiGetChannel(role); return c && c.isVideo; });
+  el('aiRangeBox').style.display = anyPrimary ? 'block' : 'none';
+  AI_ROLES.forEach(role => {
+    const row = el('aiRangeRow' + role);
+    const c = aiGetChannel(role);
+    if (row) row.hidden = !(c && c.isVideo);
+  });
 }
 
-function setAiStripNote(side, text) {
-  const head = el('aiStripHead' + side);
-  if (head) head.style.display = 'flex';
-  el('aiStripRange' + side).textContent = text;
+function chDom(ch) {
+  if (ch.primary) {
+    return { head: el('aiStripHead' + ch.role), count: el('aiStripCount' + ch.role), range: el('aiStripRange' + ch.role), strip: el('aiStrip' + ch.role) };
+  }
+  return { head: ch.headEl, count: ch.countEl, range: ch.rangeEl, strip: ch.stripEl };
 }
 
-function renderAiStrip(side, rangeText) {
-  const strip = el('aiStrip' + side);
-  const head = el('aiStripHead' + side);
-  const frames = (AI_STATE.frames[side] || []).slice();
-  if (!strip) return;
-  if (head) head.style.display = frames.length ? 'flex' : 'none';
-  el('aiStripCount' + side).textContent = frames.length;
-  el('aiStripRange' + side).textContent = rangeText || (frames.length ? 'AI 전송용 장면' : '');
-  strip.innerHTML = frames.map((f, i) => '<div class="ai-thumb"><img src="' + f.dataUrl + '" alt="장면 ' + (i + 1) + '"><span>' + escHtml(f.timestamp) + '</span></div>').join('');
+function setAiStripNote(ch, text) {
+  const d = chDom(ch);
+  if (d.head) d.head.style.display = 'flex';
+  if (d.range) d.range.textContent = text;
 }
 
-function onAiMediaLoaded(side, file, url) {
-  const m = AI_STATE.media[side];
-  m.url = url;
-  m.isVideo = !!file.type.startsWith('video/');
-  m.duration = 0;
-  m.gen += 1;
-  const gen = m.gen;
-  AI_STATE.frames[side] = [];
-  renderAiStrip(side, m.isVideo ? '장면 추출 준비 중…' : '사진 준비 중…');
+function renderAiStrip(ch, rangeText) {
+  const d = chDom(ch);
+  if (!d.strip) return;
+  const frames = (ch.frames || []).slice();
+  if (d.head) d.head.style.display = frames.length ? 'flex' : 'none';
+  if (d.count) d.count.textContent = frames.length;
+  if (d.range) d.range.textContent = rangeText || (frames.length ? 'AI 전송용 장면' : '');
+  d.strip.innerHTML = frames.map((f, i) => '<div class="ai-thumb"><img src="' + f.dataUrl + '" alt="장면 ' + (i + 1) + '"><span>' + escHtml(f.timestamp) + '</span></div>').join('');
+}
+
+function aiChannelSummaryText() {
+  return AI_ROLES.map(role => {
+    const angles = aiRoleChannels(role).filter(c => c.fileName).map(c => c.angle);
+    return angles.length ? AI_ROLE_SHORT[role] + '(' + angles.join('·') + ')' : AI_ROLE_SHORT[role] + ' 0';
+  }).join(' / ');
+}
+
+function aiExtraChannelsText() {
+  return AI_STATE.channels.filter(c => !c.primary && c.fileName)
+    .map(c => AI_ROLE_LABEL[c.role] + '·' + c.angle + ' (' + c.fileName + ')')
+    .join(', ');
+}
+
+function renderChannelSummary() {
+  const box = el('channelSummary');
+  if (!box) return;
+  const any = AI_STATE.channels.some(c => c.fileName);
+  box.style.display = any ? 'flex' : 'none';
+  if (!any) { box.innerHTML = ''; return; }
+  const parts = AI_ROLES.map(role => {
+    const angles = aiRoleChannels(role).filter(c => c.fileName).map(c => c.angle);
+    const nm = AI_ROLE_SHORT[role];
+    if (!angles.length) return '<span class="channel-badge off">' + nm + ' 0</span>';
+    return '<span class="channel-badge">' + nm + '(' + escHtml(angles.join('·')) + ')</span>';
+  });
+  box.innerHTML = '<span class="channel-summary-cap">📹 업로드 영상</span>' + parts.join('<span class="channel-sep">/</span>');
+}
+
+function onAiMediaLoaded(ch, file, url) {
+  ch.url = url;
+  ch.isVideo = !!file.type.startsWith('video/');
+  ch.duration = 0;
+  ch.gen += 1;
+  const gen = ch.gen;
+  ch.frames = [];
+  renderAiStrip(ch, ch.isVideo ? '장면 추출 준비 중…' : '사진 준비 중…');
   showAiRanges();
+  renderChannelSummary();
 
-  if (!m.isVideo) {
+  if (!ch.isVideo) {
     const p = aiFileToJpeg(file, AI_MAX_WIDTH, AI_JPEG_QUALITY).then(dataUrl => {
-      if (m.gen !== gen) return;
-      if (dataUrl) AI_STATE.frames[side] = [{ timestamp: '사진', t: 0, dataUrl: dataUrl }];
-      renderAiStrip(side, AI_STATE.frames[side].length ? '사진 1장 (장면 대용)' : '');
+      if (ch.gen !== gen) return;
+      if (dataUrl) ch.frames = [{ timestamp: '사진', t: 0, dataUrl: dataUrl }];
+      renderAiStrip(ch, ch.frames.length ? '사진 1장 (장면 대용)' : '');
     });
-    AI_STATE.pending[side] = p.catch(() => {}).finally(() => { if (AI_STATE.pending[side] === p) AI_STATE.pending[side] = null; });
-    refreshAiFrameCaps(side);
+    ch.pending = p.catch(() => {}).finally(() => { if (ch.pending === p) ch.pending = null; });
+    refreshAiFrameCaps(ch.id);
     return;
   }
 
-  const vid = el('videoPlayer' + side);
-  if (!vid) { refreshAiFrameCaps(side); return; }
+  const vid = ch.videoEl;
+  if (!vid) { refreshAiFrameCaps(ch.id); return; }
   let started = false;
   const begin = async () => {
-    if (started || m.gen !== gen) return;
+    if (started || ch.gen !== gen) return;
     started = true;
     let dur = isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 0;
     if (!dur) dur = await aiResolveDuration(vid);
-    if (m.gen !== gen) return;
-    if (!dur || !isFinite(dur)) { renderAiStrip(side, '영상 길이를 읽지 못했어요'); return; }
-    m.duration = dur;
-    const s = el('aiStart' + side), en = el('aiEnd' + side);
-    s.max = dur; s.value = 0;
-    en.max = dur; en.value = dur;
-    updateAiRange(side);
+    if (ch.gen !== gen) return;
+    if (!dur || !isFinite(dur)) { renderAiStrip(ch, '영상 길이를 읽지 못했어요'); return; }
+    ch.duration = dur;
+    if (ch.primary) {
+      const s = el('aiStart' + ch.role), en = el('aiEnd' + ch.role);
+      if (s && en) {
+        s.max = dur; s.value = 0;
+        en.max = dur; en.value = dur;
+        updateAiRange(ch.role);
+      }
+    }
     showAiRanges();
-    scheduleAiExtract(side);
+    scheduleAiExtract(ch.id);
   };
   if (vid.readyState >= 1) begin();
   else {
     vid.addEventListener('loadedmetadata', begin, { once: true });
     setTimeout(begin, 1500);
   }
-  refreshAiFrameCaps(side);
+  refreshAiFrameCaps(ch.id);
 }
 
-function onAiMediaCleared(side) {
-  const m = AI_STATE.media[side];
-  m.url = ''; m.isVideo = false; m.duration = 0; m.gen += 1;
-  clearTimeout(aiTimers[side]);
-  AI_STATE.pending[side] = null;
-  AI_STATE.frames[side] = [];
-  renderAiStrip(side);
-  const row = el('aiRangeRow' + side);
-  if (row) row.hidden = true;
+function onAiMediaCleared(ch) {
+  ch.url = ''; ch.isVideo = false; ch.duration = 0; ch.gen += 1;
+  clearTimeout(ch.timer);
+  ch.pending = null;
+  ch.frames = [];
+  renderAiStrip(ch);
+  if (ch.primary) {
+    const row = el('aiRangeRow' + ch.role);
+    if (row) row.hidden = true;
+  }
   showAiRanges();
-  refreshAiFrameCaps(side);
+  refreshAiFrameCaps(ch.id);
+  renderChannelSummary();
 }
 
-function scheduleAiExtract(side) {
-  clearTimeout(aiTimers[side]);
-  aiTimers[side] = setTimeout(() => {
-    const prev = AI_STATE.pending[side];
-    const run = () => extractAiFrames(side).catch(() => {});
-    const p = (prev ? prev.catch(() => {}).then(run) : run()).finally(() => { if (AI_STATE.pending[side] === p) AI_STATE.pending[side] = null; });
-    AI_STATE.pending[side] = p;
+function scheduleAiExtract(chId) {
+  const ch = aiGetChannel(chId);
+  if (!ch) return;
+  clearTimeout(ch.timer);
+  ch.timer = setTimeout(() => {
+    if (aiGetChannel(chId) !== ch) return;
+    const prev = ch.pending;
+    const run = () => extractAiFrames(ch).catch(() => {});
+    const p = (prev ? prev.catch(() => {}).then(run) : run()).finally(() => { if (ch.pending === p) ch.pending = null; });
+    ch.pending = p;
   }, 220);
 }
 
-async function extractAiFrames(side) {
-  const m = AI_STATE.media[side];
-  const vid = el('videoPlayer' + side);
-  if (!m.isVideo || !m.url || !vid) return;
-  const gen = m.gen;
-  const dur = m.duration || (isFinite(vid.duration) ? vid.duration : 0);
+function chRange(ch) {
+  if (ch.primary) return updateAiRange(ch.role);
+  const dur = ch.duration || 0;
+  return { start: 0, end: dur };
+}
+
+async function extractAiFrames(ch) {
+  const vid = ch.videoEl;
+  if (!ch.isVideo || !ch.url || !vid || aiGetChannel(ch.id) !== ch) return;
+  const gen = ch.gen;
+  const dur = ch.duration || (isFinite(vid.duration) ? vid.duration : 0);
   if (!dur) return;
-  const r = updateAiRange(side);
+  const r = chRange(ch);
   let start = Math.max(0, r.start);
   let end = Math.min(dur, r.end);
   if (end - start < 0.3) end = Math.min(dur, start + 0.3);
   const span = Math.max(0.1, end - start);
-  const count = Math.max(4, Math.min(aiFrameCap(), Math.round(span / 1.2) + 2));
-  setAiStripNote(side, '장면 추출 중…');
+  const cap = aiFrameCapFor(ch.id);
+  const count = Math.max(1, Math.min(cap, Math.max(4, Math.round(span / 1.2) + 2)));
+  setAiStripNote(ch, '장면 추출 중…');
   try { vid.pause(); } catch (e) {}
   const frames = [];
   for (let i = 0; i < count; i++) {
     const t = count === 1 ? start : start + (span * i / (count - 1));
     const tt = Math.min(Math.max(start, end - 0.05), Math.max(start, t));
     await aiSeek(vid, tt);
-    if (AI_STATE.media[side].gen !== gen) return;
+    if (ch.gen !== gen || aiGetChannel(ch.id) !== ch) return;
     let dataUrl = '';
     try { dataUrl = aiGrab(vid, AI_MAX_WIDTH, AI_JPEG_QUALITY); } catch (e) { dataUrl = ''; }
     if (dataUrl) frames.push({ timestamp: aiFmtTs(tt), t: tt, dataUrl: dataUrl });
   }
-  if (AI_STATE.media[side].gen !== gen) return;
+  if (ch.gen !== gen || aiGetChannel(ch.id) !== ch) return;
   try { vid.currentTime = start; } catch (e) {}
-  AI_STATE.frames[side] = frames;
-  renderAiStrip(side, aiFmtTs(start) + ' ~ ' + aiFmtTs(end));
+  ch.frames = frames;
+  renderAiStrip(ch, aiFmtTs(start) + ' ~ ' + aiFmtTs(end));
+  renderChannelSummary();
+}
+
+/* ---- 주 채널(A·B·W) 업로더 바인딩 + 각도 칩 + 추가 채널 행 ---- */
+function aiInitPrimaryChannels() {
+  AI_ROLES.forEach(role => {
+    const ch = {
+      id: role, role: role, angle: '전방', primary: true, fileName: '',
+      isVideo: false, url: '', duration: 0, gen: 0,
+      frames: [], pending: null, timer: 0, videoEl: el('videoPlayer' + role)
+    };
+    AI_STATE.channels.push(ch);
+
+    const box = el('angleChips' + role);
+    if (box) {
+      box.innerHTML = AI_ANGLES.map(a =>
+        '<button type="button" class="angle-chip' + (a === ch.angle ? ' on' : '') + '" role="radio" aria-checked="' + (a === ch.angle ? 'true' : 'false') + '" data-angle="' + a + '">' + a + '</button>'
+      ).join('');
+      box.addEventListener('click', e => {
+        const b = e.target.closest ? e.target.closest('.angle-chip') : null;
+        if (!b) return;
+        ch.angle = b.dataset.angle || '전방';
+        box.querySelectorAll('.angle-chip').forEach(x => {
+          const on = x === b;
+          x.classList.toggle('on', on);
+          x.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+        renderChannelSummary();
+      });
+    }
+
+    const addBtn = el('addChannelBtn' + role);
+    if (addBtn) addBtn.addEventListener('click', () => addExtraChannelRow(role));
+    bindMediaUploader(role);
+  });
+  renderChannelSummary();
+}
+
+function aiNextExtraAngle(role) {
+  const used = new Set(aiRoleChannels(role).map(c => c.angle));
+  for (let i = 0; i < AI_EXTRA_ANGLES.length; i++) {
+    if (!used.has(AI_EXTRA_ANGLES[i])) return AI_EXTRA_ANGLES[i];
+  }
+  return '기타';
+}
+
+function addExtraChannelRow(role) {
+  if (aiSlotCount() >= AI_MAX_VIDEO_SLOTS) {
+    showToast('영상은 최대 5개까지 올릴 수 있어요.');
+    return;
+  }
+  const host = el('extraChannels' + role);
+  if (!host) return;
+  aiExtraSeq += 1;
+  const id = role + 'X' + aiExtraSeq;
+  const defAngle = aiNextExtraAngle(role);
+  const wrap = document.createElement('div');
+  wrap.className = 'extra-channel';
+  wrap.id = 'extraRow' + id;
+  wrap.dataset.ch = id;
+  wrap.innerHTML =
+    '<div class="extra-head">' +
+      '<span class="extra-tag">＋ 추가 영상</span>' +
+      '<select class="extra-angle" id="extraAngle' + id + '" aria-label="' + AI_ROLE_LABEL[role] + ' 추가 영상 각도">' +
+        AI_EXTRA_ANGLES.map(a => '<option value="' + a + '"' + (a === defAngle ? ' selected' : '') + '>' + a + '</option>').join('') +
+      '</select>' +
+      '<label class="btn btn-mini extra-pick" for="mediaInput' + id + '">🎬 영상 선택</label>' +
+      '<input type="file" id="mediaInput' + id + '" accept="video/*" hidden>' +
+      '<button type="button" class="extra-remove" id="extraRemove' + id + '" aria-label="추가 영상 삭제">✕</button>' +
+    '</div>' +
+    '<div class="extra-name" id="extraName' + id + '">영상을 선택해 주세요.</div>' +
+    '<video class="extra-video" id="extraVideo' + id + '" controls playsinline muted preload="auto" style="display:none;"></video>' +
+    '<div class="ai-strip-head" id="extraStripHead' + id + '" style="display:none;"><span>🤖 AI 판독용 장면 <b id="extraStripCount' + id + '">0</b>장</span><span class="ai-range-txt" id="extraStripRange' + id + '"></span></div>' +
+    '<div class="ai-strip" id="extraStrip' + id + '"></div>';
+  host.appendChild(wrap);
+
+  const ch = {
+    id: id, role: role, angle: defAngle, primary: false, fileName: '',
+    isVideo: false, url: '', duration: 0, gen: 0,
+    frames: [], pending: null, timer: 0,
+    videoEl: el('extraVideo' + id), headEl: el('extraStripHead' + id), countEl: el('extraStripCount' + id),
+    rangeEl: el('extraStripRange' + id), stripEl: el('extraStrip' + id), rowEl: wrap, angleEl: el('extraAngle' + id), nameEl: el('extraName' + id)
+  };
+  AI_STATE.channels.push(ch);
+
+  ch.angleEl.addEventListener('change', () => {
+    ch.angle = ch.angleEl.value || '기타';
+    if (ch.fileName && ch.nameEl) ch.nameEl.textContent = '✔ ' + ch.fileName + (ch.duration ? ' · ' + aiFmtTs(ch.duration) : '') + ' · ' + ch.angle;
+    renderChannelSummary();
+  });
+
+  const input = el('mediaInput' + id);
+  input.addEventListener('change', e => {
+    const f = (e.target.files || [])[0];
+    if (!f) return;
+    if (!ch.fileName && aiFilledCount() >= AI_MAX_VIDEO_SLOTS) {
+      showToast('영상은 최대 5개까지 올릴 수 있어요.');
+      input.value = '';
+      return;
+    }
+    ch.fileName = f.name;
+    if (ch.url) URL.revokeObjectURL(ch.url);
+    ch.url = URL.createObjectURL(f);
+    ch.videoEl.src = ch.url;
+    ch.videoEl.style.display = 'block';
+    if (ch.nameEl) {
+      ch.nameEl.classList.add('ok');
+      ch.nameEl.textContent = '✔ ' + f.name + ' · ' + fmtSize(f.size) + ' · ' + ch.angle;
+    }
+    onAiMediaLoaded(ch, f, ch.url);
+    renderChannelSummary();
+    showToast(AI_ROLE_LABEL[role] + ' ' + ch.angle + ' 영상을 추가했어요.');
+  });
+
+  el('extraRemove' + id).addEventListener('click', () => removeExtraChannel(ch));
+  showToast(AI_ROLE_LABEL[role] + ' 추가 영상 칸을 열었어요. 각도와 영상을 골라 주세요.');
+  renderChannelSummary();
+}
+
+function removeExtraChannel(ch) {
+  clearTimeout(ch.timer);
+  ch.gen += 1;
+  ch.pending = null;
+  if (ch.url) { try { URL.revokeObjectURL(ch.url); } catch (e) {} }
+  ch.fileName = ''; ch.url = ''; ch.isVideo = false; ch.frames = [];
+  AI_STATE.channels = AI_STATE.channels.filter(c => c !== ch);
+  if (ch.rowEl && ch.rowEl.parentNode) ch.rowEl.parentNode.removeChild(ch.rowEl);
+  refreshAiFrameCaps(null);
+  renderChannelSummary();
+  showToast('추가 영상을 삭제했어요.');
 }
 
 async function prepareAiPhotos(files) {
@@ -2607,19 +2911,45 @@ function aiPickEven(arr, n) {
   return out;
 }
 
-async function aiBuildPayload(aFrames, bFrames, wFrames, photos, narrative, hints) {
+function aiPayloadToBody(cur, narrative, hints) {
+  const prim = role => cur.channels.find(c => c.id === role) || null;
+  const framify = f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl });
+  const a = prim('A'), b = prim('B'), w = prim('W');
+  return {
+    aFrames: a ? a.frames.map(framify) : [],
+    bFrames: b ? b.frames.map(framify) : [],
+    wFrames: w ? w.frames.map(framify) : [],
+    aAngle: a ? a.angle : '전방',
+    bAngle: b ? b.angle : '전방',
+    wAngle: w ? w.angle : '전방',
+    extraChannels: cur.channels
+      .filter(c => c.id !== 'A' && c.id !== 'B' && c.id !== 'W')
+      .map(c => ({ role: c.role, angle: c.angle, frames: c.frames.map(framify) })),
+    photos: cur.photos.map(p => ({ label: p.label, dataUrl: p.dataUrl })),
+    narrative: narrative,
+    accidentTypeHint: hints.accidentTypeHint,
+    placeHint: hints.placeHint
+  };
+}
+
+function aiPayloadFrameCount(payload) {
+  const extras = (payload.extraChannels || []).reduce((s, c) => s + (c.frames ? c.frames.length : 0), 0);
+  return payload.aFrames.length + payload.bFrames.length + payload.wFrames.length + extras + (payload.photos ? payload.photos.length : 0);
+}
+
+async function aiBuildPayload(liveChannels, photos, narrative, hints) {
+  const clone = chs => chs.map(c => ({
+    id: c.id, role: c.role, angle: c.angle, primary: c.primary,
+    frames: c.frames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl }))
+  }));
   let cur = {
-    aFrames: aFrames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
-    bFrames: bFrames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
-    wFrames: wFrames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
+    channels: clone(liveChannels),
     photos: photos.map(p => ({ label: p.label, dataUrl: p.dataUrl }))
   };
-  const sizeOf = c => JSON.stringify({ aFrames: c.aFrames, bFrames: c.bFrames, wFrames: c.wFrames, photos: c.photos, narrative: narrative, accidentTypeHint: hints.accidentTypeHint, placeHint: hints.placeHint }).length;
+  const sizeOf = c => JSON.stringify(aiPayloadToBody(c, narrative, hints)).length;
   const mapFrames = async (arr, maxW, q) => Promise.all(arr.map(async f => ({ timestamp: f.timestamp, dataUrl: await aiReencode(f.dataUrl, maxW, q) })));
   const mapAll = async (c, maxW, q) => ({
-    aFrames: await mapFrames(c.aFrames, maxW, q),
-    bFrames: await mapFrames(c.bFrames, maxW, q),
-    wFrames: await mapFrames(c.wFrames, maxW, q),
+    channels: await Promise.all(c.channels.map(async ch => ({ ...ch, frames: await mapFrames(ch.frames, maxW, q) }))),
     photos: await Promise.all(c.photos.map(async p => ({ label: p.label, dataUrl: await aiReencode(p.dataUrl, maxW, q) })))
   });
   if (sizeOf(cur) > AI_PAYLOAD_BUDGET) {
@@ -2629,41 +2959,31 @@ async function aiBuildPayload(aFrames, bFrames, wFrames, photos, narrative, hint
       if (sizeOf(cur) <= AI_PAYLOAD_BUDGET) break;
     }
   }
-  // 영상 3개(A·B·목격·CCTV)일 때는 장면 수 상한을 먼저 적용해 예산을 보호
-  const videoCap = aiFrameCap();
+  // 채널별 장면 수 예산(1개 10 · 2개 6 · 3개 4 · 4개 3 · 5개 2+α, 합계 ≤ 12장)을 먼저 적용해 예산을 보호
+  const caps = aiFrameBudget();
   cur = {
-    aFrames: cur.aFrames.length > videoCap ? aiPickEven(cur.aFrames, videoCap) : cur.aFrames,
-    bFrames: cur.bFrames.length > videoCap ? aiPickEven(cur.bFrames, videoCap) : cur.bFrames,
-    wFrames: cur.wFrames.length > videoCap ? aiPickEven(cur.wFrames, videoCap) : cur.wFrames,
+    channels: cur.channels.map(c => {
+      const cap = caps[c.id] || AI_MAX_FRAMES;
+      return c.frames.length > cap ? { ...c, frames: aiPickEven(c.frames, cap) } : c;
+    }),
     photos: cur.photos.slice(0, 4)
   };
-  let n = Math.max(3, videoCap);
+  const maxCap = Object.keys(caps).reduce((m, k) => Math.max(m, caps[k]), 0);
+  let n = Math.max(3, maxCap);
   while (sizeOf(cur) > AI_PAYLOAD_BUDGET && n >= 2) {
     cur = {
-      aFrames: aiPickEven(cur.aFrames, Math.min(cur.aFrames.length, n)),
-      bFrames: aiPickEven(cur.bFrames, Math.min(cur.bFrames.length, n)),
-      wFrames: aiPickEven(cur.wFrames, Math.min(cur.wFrames.length, n)),
+      channels: cur.channels.map(c => c.frames.length > n ? { ...c, frames: aiPickEven(c.frames, Math.min(c.frames.length, n)) } : c),
       photos: cur.photos.slice(0, 4)
     };
     n -= 1;
   }
   if (sizeOf(cur) > AI_PAYLOAD_BUDGET) {
     cur = {
-      aFrames: aiPickEven(cur.aFrames, 1),
-      bFrames: aiPickEven(cur.bFrames, 1),
-      wFrames: aiPickEven(cur.wFrames, 1),
+      channels: cur.channels.map(c => ({ ...c, frames: aiPickEven(c.frames, 1) })),
       photos: cur.photos.slice(0, 1)
     };
   }
-  return {
-    aFrames: cur.aFrames,
-    bFrames: cur.bFrames,
-    wFrames: cur.wFrames,
-    photos: cur.photos,
-    narrative: narrative,
-    accidentTypeHint: hints.accidentTypeHint,
-    placeHint: hints.placeHint
-  };
+  return aiPayloadToBody(cur, narrative, hints);
 }
 
 function aiSetStep(active, done, message, isError) {
@@ -2749,19 +3069,17 @@ async function runAiAnalysis() {
   aiSetStep(1, false, '장면 추출을 마무리하는 중…');
 
   try {
-    const waiting = Object.keys(AI_STATE.pending).map(k => AI_STATE.pending[k]).filter(Boolean);
+    const waiting = AI_STATE.channels.map(c => c.pending).filter(Boolean);
     if (waiting.length) {
       try { await Promise.all(waiting); } catch (e) {}
     }
     // 대기 중 새 추출이 걸려 있으면 한 번 더 기다림
-    const waiting2 = Object.keys(AI_STATE.pending).map(k => AI_STATE.pending[k]).filter(Boolean);
+    const waiting2 = AI_STATE.channels.map(c => c.pending).filter(Boolean);
     if (waiting2.length) { try { await Promise.all(waiting2); } catch (e) {} }
 
-    const aFrames = AI_STATE.frames.A || [];
-    const bFrames = AI_STATE.frames.B || [];
-    const wFrames = AI_STATE.frames.W || [];
+    const live = AI_STATE.channels.filter(c => c.frames && c.frames.length);
     const photos = AI_STATE.photos || [];
-    if (!aFrames.length && !bFrames.length && !wFrames.length && !photos.length && narrative.length < 10) {
+    if (!live.length && !photos.length && narrative.length < 10) {
       AI_STATE.busy = false;
       btn.disabled = false;
       btn.textContent = '✨ AI 자동 분석서 생성하기';
@@ -2770,10 +3088,11 @@ async function runAiAnalysis() {
       return;
     }
 
-    aiSetStep(1, true, '장면 확인 완료 · A ' + aFrames.length + '장 · B ' + bFrames.length + '장 · 목격·CCTV ' + wFrames.length + '장 · 사진 ' + photos.length + '장');
+    const roleFrames = role => live.filter(c => c.role === role).reduce((s, c) => s + c.frames.length, 0);
+    aiSetStep(1, true, '장면 확인 완료 · A ' + roleFrames('A') + '장 · B ' + roleFrames('B') + '장 · 목격·CCTV ' + roleFrames('W') + '장 · 사진 ' + photos.length + '장 · ' + aiChannelSummaryText());
     const hints = aiBuildHints();
-    const payload = await aiBuildPayload(aFrames, bFrames, wFrames, photos, narrative, hints);
-    aiSetStep(2, false, 'AI 판독 중… (전송 장면 ' + (payload.aFrames.length + payload.bFrames.length + payload.wFrames.length + payload.photos.length) + '장)');
+    const payload = await aiBuildPayload(live, photos, narrative, hints);
+    aiSetStep(2, false, 'AI 판독 중… (전송 장면 ' + aiPayloadFrameCount(payload) + '장)');
 
     const data = await aiRequest(payload);
     if (typeof data.remainingToday === 'number') aiSetQuota(data.remainingToday, true);
@@ -2781,12 +3100,7 @@ async function runAiAnalysis() {
     aiSetStep(3, true, '분석서 작성 완료 · ' + aiFmtDateTime(new Date()) + ' · 오늘 ' + AI_STATE.remaining + '회 남음');
     AI_STATE.report = data.report;
     AI_STATE.meta = data.meta || {};
-    AI_STATE.evidence = {
-      a: payload.aFrames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
-      b: payload.bFrames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
-      w: payload.wFrames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
-      photos: payload.photos.map(p => ({ timestamp: p.label, dataUrl: p.dataUrl }))
-    };
+    AI_STATE.evidence = aiEvidenceFromPayload(payload);
     renderAiReport(data.report, AI_STATE.meta, AI_STATE.evidence);
     saveAiReportHistory(data.report, AI_STATE.meta, AI_STATE.evidence);
     showToast('AI 1차 분석서가 생성되었습니다. (오늘 ' + AI_STATE.remaining + '회 남음)');
@@ -2811,12 +3125,28 @@ async function runAiAnalysis() {
   }
 }
 
+function aiEvidenceFromPayload(payload) {
+  const channels = [];
+  if (payload.aFrames.length) channels.push({ role: 'A', angle: payload.aAngle || '전방', primary: true, frames: payload.aFrames });
+  if (payload.bFrames.length) channels.push({ role: 'B', angle: payload.bAngle || '전방', primary: true, frames: payload.bFrames });
+  if (payload.wFrames.length) channels.push({ role: 'W', angle: payload.wAngle || '전방', primary: true, frames: payload.wFrames });
+  (payload.extraChannels || []).forEach(ch => {
+    if (ch.frames && ch.frames.length) channels.push({ role: ch.role, angle: ch.angle, primary: false, frames: ch.frames });
+  });
+  return {
+    channels: channels,
+    photos: (payload.photos || []).map(p => ({ timestamp: p.label, dataUrl: p.dataUrl }))
+  };
+}
+
 function aiEvidenceHtml(evidence) {
   if (!evidence) return '';
   const rows = [];
-  if (evidence.a && evidence.a.length) rows.push({ label: 'A차량 (본인·기준) 블랙박스 장면', frames: evidence.a });
-  if (evidence.b && evidence.b.length) rows.push({ label: 'B차량 (상대) 블랙박스 장면', frames: evidence.b });
-  if (evidence.w && evidence.w.length) rows.push({ label: '목격 차량 · CCTV', frames: evidence.w });
+  const roleNames = { A: 'A차량(본인·기준) 블랙박스', B: 'B차량(상대) 블랙박스', W: '목격 차량 · CCTV' };
+  (Array.isArray(evidence.channels) ? evidence.channels : []).forEach(ch => {
+    if (!ch || !ch.frames || !ch.frames.length) return;
+    rows.push({ label: (roleNames[ch.role] || ch.role) + ' · ' + (ch.angle || '전방') + ' 채널', frames: ch.frames });
+  });
   if (evidence.photos && evidence.photos.length) rows.push({ label: '현장·파손 사진', frames: evidence.photos });
   if (!rows.length) return '';
   return '<section class="ai-sec"><h3>🖼 판독에 사용된 장면</h3>' + rows.map(r =>
@@ -2884,9 +3214,11 @@ function renderAiReport(r, meta, evidence) {
         '<h2>교통사고 과실비율 AI 1차 분석서</h2>' +
         '<div class="ai-ref">' + escHtml(genStr) + ' 생성 · ' + escHtml(meta.model || 'AI 모델') +
           ' · 장면 A ' + aN + ' / B ' + bN + (wN ? ' / 목격·CCTV ' + wN : '') + ' / 사진 ' + (frames.photos || 0) +
+          (meta.channelSummary ? ' · 영상 채널 ' + escHtml(meta.channelSummary) : '') +
           (meta.fallbackUsed ? ' · 대체 모델 사용' : '') + '</div>' +
         '<div class="ai-badges">' +
           '<span class="ai-pill">참고용 AI 1차 분석</span>' +
+          (meta.channelSummary ? '<span class="ai-pill info">📹 ' + escHtml(meta.channelSummary) + '</span>' : '') +
           (oneSideVideo ? '<span class="ai-pill info">한쪽 영상 기준 1차 분석</span>' : '') +
           (wN > 0 ? '<span class="ai-pill info">목격·CCTV(제3자 시점) ' + wN + '장 반영</span>' : '') +
           (isMultiVehicle ? '<span class="ai-pill warn">다중 추돌(3대 이상)</span>' : '') +
@@ -2897,6 +3229,7 @@ function renderAiReport(r, meta, evidence) {
       '</div>' +
       '<div class="ai-report-body">' +
         (sic.verdict === '불일치 가능' ? '<div class="ai-alert"><b>⚠ A차량·B차량 프레임 불일치 가능</b> — 두 영상이 서로 다른 사고일 수 있습니다. 같은 사고 영상인지 다시 확인해 주세요.' + (sic.note ? '<br>' + escHtml(sic.note) : '') + '</div>' : '') +
+        (Array.isArray(meta.channels) && meta.channels.length > 1 ? '<div class="ai-info-note"><b>ℹ️ 멀티 채널 교차 판독</b> — ' + escHtml(meta.channelSummary || '') + ' · 여러 각도의 장면을 시간 순서대로 교차 대조한 결과입니다. 각 채널에서 보이지 않는 부분은 미확인으로 처리했습니다.</div>' : '') +
         (oneSideVideo ? '<div class="ai-info-note"><b>ℹ️ 한쪽 영상 기준 1차 분석</b> — ' + oneSideName + ' 영상만으로 판독한 결과입니다. 1대 영상만 있어도 정상적인 1차 분석이 가능하며, 상대 차량의 시점·행동은 영상에 보이는 범위에서만 판단했습니다. 여분의 영상이 있으면 정밀도가 더 높아집니다.</div>' : '') +
         (witnessOnly ? '<div class="ai-info-note"><b>ℹ️ 목격 차량·CCTV(제3자 시점) 기준 1차 분석</b> — A·B 당사자 블랙박스 없이 목격 차량·CCTV 영상만으로 판독한 결과입니다. 제3자 시점에서 보이는 범위의 사실만 반영했으며, A·B차량의 행동·진술은 추가 영상이나 조사로 확인이 필요합니다.</div>' : '') +
         (isMultiVehicle ? '<div class="ai-multi-callout"><b>🚗 다중 추돌(3대 이상) 정황</b><span class="ai-multi-warn">단순 2대 비율만으로 확정 불가 · 충돌 순서별 개별 과실 확인 및 감정사 정밀 검수 권장 (교통사고감정사 배영근)</span>' + (r.multiVehicleNote ? '<br>' + escHtml(r.multiVehicleNote) : '') + '</div>' : '') +
@@ -2972,6 +3305,7 @@ function buildAiReportText(r, meta) {
   lines.push('※ 본 분석은 참고용 AI 1차 분석이며 법적 효력이 있는 감정서가 아닙니다.');
   lines.push('- 생성: ' + aiFmtDateTime(meta.generatedAt || new Date()) + ' / 모델: ' + (meta.model || 'AI 모델'));
   lines.push('- 판독 장면: A ' + (frames.a || 0) + '장 / B ' + (frames.b || 0) + '장' + (frames.w ? ' / 목격·CCTV ' + frames.w + '장' : '') + ' / 현장·파손 사진 ' + (frames.photos || 0) + '장');
+  if (meta.channelSummary) lines.push('- 영상 채널: ' + meta.channelSummary);
   const aN = frames.a || 0, bN = frames.b || 0, wN = frames.w || 0;
   const oneSide = (aN > 0) !== (bN > 0) && wN === 0;
   if (aN === 0 && bN === 0 && wN > 0) lines.push('- 판독 기준: 목격 차량·CCTV(제3자 시점)만 제공 — A·B 당사자 영상 미제공');
@@ -3080,8 +3414,8 @@ function saveAiReportHistory(report, meta, evidence) {
       savedLabel: aiFmtDateTime(new Date()),
       userName: el('userNameInput').value.trim(),
       report: report,
-      meta: { model: meta.model, generatedAt: meta.generatedAt, frames: meta.frames, fallbackUsed: meta.fallbackUsed, confidence: report.confidence },
-      evidence: evidence ? { a: evidence.a.map(f => f.timestamp), b: evidence.b.map(f => f.timestamp), w: (evidence.w || []).map(f => f.timestamp), photos: evidence.photos.length } : null
+      meta: { model: meta.model, generatedAt: meta.generatedAt, frames: meta.frames, channelSummary: meta.channelSummary || '', channels: meta.channels || null, fallbackUsed: meta.fallbackUsed, confidence: report.confidence },
+      evidence: evidence ? { channels: (evidence.channels || []).map(c => ({ role: c.role, angle: c.angle, count: c.frames.length })), photos: (evidence.photos || []).length } : null
     };
     sessionStorage.setItem(key, JSON.stringify(rec));
     renderHistory();
@@ -3100,6 +3434,7 @@ function viewAiReportFromHistory(key) {
 }
 
 function initAiAnalyzer() {
+  aiInitPrimaryChannels();
   ['A', 'B', 'W'].forEach(side => {
     ['aiStart' + side, 'aiEnd' + side].forEach(id => {
       const inp = el(id);
