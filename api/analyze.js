@@ -267,6 +267,19 @@ const RESPONSE_SCHEMA = {
         propertyOrdering: ['name', 'reason']
       }
     },
+    twoWheelOrPmReview: {
+      type: 'OBJECT',
+      description: '차대 이륜차(오토바이)·자전거·개인형 이동장치(PM)·공유 킥보드 사고일 때 통행 위치·안전장비·회피 가능성·과실 핵심 검토. 차대 차(승용차끼리)·차대 보행자 등 해당 사고가 아니면 isTwoWheelOrPmCase=false, 나머지 문자열은 모두 빈 문자열',
+      properties: {
+        isTwoWheelOrPmCase: { type: 'BOOLEAN', description: '영상·진술에서 자동차 대 이륜차(오토바이)·자전거·PM(전동·공유 킥보드) 사고(접촉·급제동 회피 포함) 정황이 확인되면 true. 차대 차(승용차끼리)·차대 보행자 사고면 false' },
+        targetType: { type: 'STRING', description: '실제로 확인된 구분 하나: "이륜차(오토바이)" / "자전거" / "PM(전동·공유 킥보드)". 해당 사고가 아니거나 구분이 확인되지 않으면 빈 문자열' },
+        laneAndPositionViolation: { type: 'STRING', description: '통행 위치·앞지르기 위반 — 차로 사이 주행(스플릿팅)·우측 앞지르기(제21·22조)·급차로 변경·끼어들기·보도 주행·중앙선 침범·역주행·자전거도로/차도 우측 가장자리 통행 위반(제13조의2)·횡단보도 승차 횡단(하차 끌기 의무) 등 영상에서 확인된 사실만. 해당 사고가 아니면 빈 문자열' },
+        safetyAndEquipmentNote: { type: 'STRING', description: '안전모 착용·야간 등화장치 점등(제50조)·2인 이상 동승·무면허/음주 여부 등 확인된 사실과, 영상만으로 확인되지 않아 "미확인"으로 남긴 사항. 해당 사고가 아니면 빈 문자열' },
+        avoidabilityAndFaultNote: { type: 'STRING', description: '시야 차폐·예견/회피 가능성 검토 — 최초 노출~충돌 경과시간과 일반 인지·반응시간(약 0.7~1.0초) + 제동거리 기준 회피 가능성, 과실 조정 요인 및 불가항력(0:100) 판단 한계. 보정 근거 부족 시 0:100을 단정하지 말고 "확인 불가(추정 한계)"로 표기하고 Kinovea (키노비아) 또는 PC-Crash 정밀 감정 권장. 해당 사고가 아니면 빈 문자열' }
+      },
+      required: ['isTwoWheelOrPmCase', 'targetType', 'laneAndPositionViolation', 'safetyAndEquipmentNote', 'avoidabilityAndFaultNote'],
+      propertyOrdering: ['isTwoWheelOrPmCase', 'targetType', 'laneAndPositionViolation', 'safetyAndEquipmentNote', 'avoidabilityAndFaultNote']
+    },
     pedestrianAvoidability: {
       type: 'OBJECT',
       description: '차대 보행자 사고일 때 예견 가능성·회피 가능성·불가항력(무과실 0:100) 검토. 모든 차대 보행자 사고 일반형(시야 차폐·급출현·야간·역광·악천후 포함, 버스 중앙차로에 국한하지 않음). 차대 차 등 보행자 사고가 아니면 isPedestrianCase=false, 나머지 문자열은 빈 문자열',
@@ -286,14 +299,14 @@ const RESPONSE_SCHEMA = {
     'accidentType', 'timeline', 'keyEvidence', 'legalBasis', 'unverifiedPoints', 'expertChecklist',
     'isMultiVehicle', 'multiVehicleNote', 'evidencePreservation', 'physicalDamageAnalysis',
     'opticalLimitations', 'investigationGuidance', 'speedDistanceNote', 'recommendedForensicTools',
-    'pedestrianAvoidability'
+    'twoWheelOrPmReview', 'pedestrianAvoidability'
   ],
   propertyOrdering: [
     'summary', 'faultA', 'faultB', 'confidence', 'contactStatus', 'sameIncidentCheck',
     'accidentType', 'timeline', 'keyEvidence', 'legalBasis', 'unverifiedPoints', 'expertChecklist',
     'isMultiVehicle', 'multiVehicleNote', 'evidencePreservation', 'physicalDamageAnalysis',
     'opticalLimitations', 'investigationGuidance', 'speedDistanceNote', 'recommendedForensicTools',
-    'pedestrianAvoidability'
+    'twoWheelOrPmReview', 'pedestrianAvoidability'
   ]
 };
 
@@ -405,7 +418,7 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint 
     '5. faultA, faultB는 0~100 정수이고 합이 정확히 100이어야 합니다. A는 A차량(본인·기준 차량), B는 B차량(상대 차량) 기준이며 한쪽 영상만 제공돼도 이 구도를 유지하세요. 진로변경·신호위반·중앙선 침범 등 명백한 위반이 있으면 그 차량의 과실을 높게 잡고, 영상이 빈약하면 신중한 중간값과 낮은 confidence를 주세요.',
     '6. timeline의 time은 제공된 프레임 타임스탬프(예: 00:07)를 쓰고, 프레임 사이 구간은 "약 00:05~00:08"처럼 표현하세요.',
     '7. legalBasis는 도로교통법 조문과 「자동차사고 과실비율 인정기준」 항목·판례 요지를 3~6개로 간결히 적으세요. 아래에 적힌 조문만 인용하고, 확실하지 않으면 조문 번호 없이 원칙만 쓰세요.',
-    '   · 도로교통법 제5조 신호·지시에 따를 의무 / 제10조 도로 횡단(도로 횡단 방법) / 제13조③ 중앙선 침범 금지 / 제14조⑤ 진로변경 금지장소 / 제18조 횡단·유턴·후진 금지 / 제19조① 안전거리 확보 / 제19조③ 진로변경 금지(진로변경 시 안전확인) / 제19조④ 급제동 금지 / 제20조 진로 양보의무 / 제26조 교통정리 없는 교차로 양보 / 제27조 보행자 보호의무 / 제38조① 차의 신호(방향지시기) / 제46조의3 난폭운전 금지 / 제48조① 안전운전 의무',
+    '   · 도로교통법 제5조 신호·지시에 따를 의무 / 제10조 도로 횡단(도로 횡단 방법) / 제13조①·② 차마의 통행·보도 주행 금지 / 제13조③ 중앙선 침범 금지 / 제13조의2 자전거·개인형 이동장치 통행 방법(우측 가장자리 통행·횡단보도 승차 횡단 금지) / 제14조⑤ 진로변경 금지장소 / 제18조 횡단·유턴·후진 금지 / 제19조① 안전거리 확보 / 제19조③ 진로변경 금지(진로변경 시 안전확인) / 제19조④ 급제동 금지 / 제20조 진로 양보의무 / 제21조 앞지르기 방법 / 제22조 앞지르기 금지 시기 및 장소 / 제26조 교통정리 없는 교차로 양보 / 제27조 보행자 보호의무 / 제38조① 차의 신호(방향지시기) / 제46조의3 난폭운전 금지 / 제48조① 안전운전 의무 / 제50조 특정 운전자의 준수사항(안전모·야간 등화장치·동승자 제한)',
     '8. expertChecklist는 교통사고감정사·보험사·법원 제출 전 사람이 추가로 확인해야 할 항목(원본 영상 프레임 단위 판독, 차량 손상 부위 대조, 블랙박스 시각·GPS, 상대 진술, 보험사 과실비율 조정 등)을 4~7개 적으세요.',
     '9. 모든 출력은 한국어로, 개조식(명사형 종결)으로 간결하게 쓰세요.',
     '10. 이 분석은 참고용 1차 추정이며 법적 효력이 있는 감정서가 아닙니다. summary에 그 취지를 과장 없이 반영하세요.',
@@ -420,6 +433,7 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint 
     '19. 목격 차량·CCTV(제3자 시점) 프레임: 목격 차량 블랙박스·매장/도로 CCTV에서 추출한 제3자 시점의 객관적 자료입니다. 접촉 여부, 차로 위치, 신호 시점, 선진입 여부, 속도 정황을 검증하고 A·B 진술·프레임과 교차 확인하는 데 활용하세요. 목격 차량 자체를 A차량이나 B차량으로 혼동하지 마세요 — 목격 차량은 A·B와 별개의 제3의 차량이며, 과실비율은 어디까지나 A차량(본인·기준)과 B차량(상대) 사이의 비율입니다. 목격·CCTV 장면에서 확인된 사실은 keyEvidence와 timeline(필요하면 "목격·CCTV" 시점이라고 표시)에 반영하고, A·B 진술·프레임과 다르면 그 차이를 unverifiedPoints에 적으세요. 목격·CCTV 프레임이 없으면 이 항목과 관련해 지어내지 마세요.',
     '20. 멀티 채널(전방·후방·좌측·우측·페달·기타 · 페달은 A차량·B차량 당사자 차량 블랙박스 전용) 교차 판독: 같은 사고를 여러 각도 채널에서 촬영한 장면이 함께 제공되면, 각 프레임 앞 라벨의 차량(A차량·B차량·목격 차량·CCTV)과 촬영 각도를 먼저 확인하고 시간 순서대로 교차 대조하세요. 목격 차량·CCTV 채널은 A차량이나 B차량으로 혼동하지 마세요. · [후방] 채널: 추돌 직전 후행 차량의 감속 여부·안전거리·접근 속도·급접근 여부를 확인해 keyEvidence에 적으세요. · [좌측]·[우측] 채널: 차선 실선/점선 침범 여부, 진로변경 시작 시점, 방향지시등 점등, 사각지대 진입 여부를 전방 채널과 교차 판독하세요. · [페달] 채널(A차량·B차량 당사자 차량 블랙박스 전용 — 목격 차량·CCTV에는 페달 채널이 없으므로 목격·CCTV 장면을 페달로 해석하지 마세요): 브레이크 페달과 가속 페달 중 어느 것을 밟았는지 그 시점을 구분하고, 급발진 주장에 대한 페달 오조작 가능성과 제동 시작 타이밍을 기록하세요. 다만 영상에서 페달이 명확히 보이지 않으면 반드시 "페달 미확인"으로 unverifiedPoints에 기재하고, 보이지 않는 페달 상태를 추측해 단정하지 마세요. 채널 간 시점·상황이 어긋나면 그 차이를 unverifiedPoints에 적으세요. 해당 각도 채널이 없으면 관련 내용을 지어내지 마세요.',
     '21. 차대 보행자 사고 — 예견 가능성·회피 가능성·불가항력(무과실 0:100) 자동 검토: 이 규칙은 버스 중앙차로에만 국한되지 않고, 무단횡단·횡단보도 적색 횡단·불법주정차 차량 사이·정차·서행 차량 앞뒤·가로수·전봇대·담벼락·골목 코너·대형차량·버스 등 어떤 시야 차폐에서의 급출현과 야간·역광·악천후까지 포함한 모든 차대 보행자 사고 일반형에 적용합니다. 사용자가 사고유형을 따로 고르지 않았거나 별도 옵션을 선택하지 않았어도, 영상·진술에서 차량과 보행자(보행자로 보이는 사람)의 충돌·접촉·급제동 회피 정황이 보이면 스스로 차대 보행자 사고로 판단해 pedestrianAvoidability를 작성하세요. · 차대 차 등 보행자 사고가 아니면 pedestrianAvoidability.isPedestrianCase는 false로 두고, 나머지 4개 문자열(sightlineObstruction·predictability·avoidability·forceMajeureNote)은 모두 빈 문자열 ""로 두세요. 보행자 사고가 아닌데 지어내지 마세요. · isPedestrianCase가 true이면 아래 4요소를 각각 해당 필드에 개조식으로 적으세요. (1) sightlineObstruction(시야 차폐·출현 환경): 어떤 장애물·환경이 보행자 쪽 시야를 가렸는지 — 영상에서 직접 확인된 사실만 적고, 불법주정차 차량 사이·정차·서행 차량 앞뒤·가로수·전봇대·담벼락·골목 코너·대형차량·버스·야간·역광·악천후 등 실제로 보이는 것을 쓰세요. (2) predictability(예견 가능성): 사고 전 보행자의 출현을 예측할 수 있는 단서(보행자 실루엣·그림자, 정차 차량의 비상등·브레이크등·하차, 횡단보도·어린이보호구역 표지·신호, 앞 차량의 감속·회피 등)가 있었는지. (3) avoidability(회피 가능성): 보행자 최초 노출 시점부터 충돌까지의 경과시간(프레임 타임스탬프 기준)과 일반 인지·반응시간(약 0.7~1.0초) + 제동거리 정황을 비교해 물리적으로 회피가 가능했는지. (4) forceMajeureNote(불가항력·무과실 0:100 검토): 통상적 주의로도 피할 수 없는 급출현 정황이 있는지, 무과실 0:100(A차량 운전자 0% : B 보행자 100%) 다툼의 근거와 한계를 적으세요. · 과장·단정 금지: 영상만으로 정확한 속도·거리 보정이 안 되거나 키프레임 간격 때문에 보행자 최초 노출 시점이 불명확하면, 0:100 무과실을 절대 단정하지 말고 "확인 불가(추정 한계)"로 표기하세요. 이 경우 필요 시 Kinovea (키노비아)(프레임 단위 시간·거리·제동 계측) 또는 PC-Crash(사고 재구성) 정밀 감정을 권장하세요. · 관련 법령(legalBasis)에는 도로교통법 제10조(도로 횡단)·제27조(보행자 보호의무)와 「자동차사고 과실비율 인정기준」의 차대 보행자 항목을 함께 인용하세요. · 이 앱의 과실 표기에서 A는 A차량(운전자·본인 기준), B는 B차량(상대)이며, 차대 보행자 사고에서는 B가 보행자입니다. A차량 무과실 0:100은 A 0% : B 100%를 뜻합니다.',
+    '22. 차대 이륜차·자전거·개인형 이동장치(PM)·공유 킥보드 사고 자동 검토: 사용자가 사고유형을 따로 고르지 않았거나 별도 옵션을 선택하지 않았어도, 영상·진술에서 자동차와 이륜차(오토바이)·자전거·개인형 이동장치(전동·공유 킥보드, PM)의 충돌·접촉·급제동 회피 정황이 보이면 스스로 차대 이륜차·자전거·PM 사고로 판단해 twoWheelOrPmReview를 작성하세요. · 차대 차(승용차끼리)·차대 보행자 등 해당 사고가 아니면 twoWheelOrPmReview.isTwoWheelOrPmCase는 false로 두고, targetType과 나머지 3개 문자열(laneAndPositionViolation·safetyAndEquipmentNote·avoidabilityAndFaultNote)은 모두 빈 문자열 ""로 두세요. 해당 사고가 아닌데 지어내지 마세요. · isTwoWheelOrPmCase가 true이면 targetType에 영상·진술에서 실제 확인된 구분을 하나만 적으세요: "이륜차(오토바이)" / "자전거" / "PM(전동·공유 킥보드)". 구분이 확인되지 않으면 빈 문자열 ""로 두세요. · 이륜차(오토바이) 특유 쟁점: 차로 사이 주행(스플릿팅·차간 주행)·우측 앞지르기(도로교통법 제21조 앞지르기 방법·제22조 앞지르기 금지 시기 및 장소), 급차로 변경·끼어들기, 보도·중앙선 침범, 역주행, 야간 등화장치 점등·안전모 착용 여부. · 자전거·PM(전동·공유 킥보드) 특유 쟁점: 자전거도로 또는 차도 우측 가장자리 통행 위반(도로교통법 제13조의2), 보도 주행, 횡단보도 승차 횡단(자전거에서 내려 끌고 횡단해야 할 의무 위반), 2인 이상 동승 탑승·안전모 미착용·야간 등화장치 미점등(도로교통법 제50조 특정 운전자의 준수사항). · 공통 확인 한계: 무면허·음주 여부·정확한 속도·대여(공유) 업체 정보는 영상만으로 확인되지 않으면 지어내지 말고 "미확인"으로 표기하세요. · 시야 차폐·회피 가능성: 급출현·사각지대 사고일 때는 일반 인지·반응시간(약 0.7~1.0초) + 제동거리 기준으로 회피 가능성과 불가항력 정황을 함께 검토하세요. 영상만으로 속도·거리 보정이 안 되거나 최초 노출 시점이 불명확하면 0:100 무과실을 단정하지 말고 "확인 불가(추정 한계)"로 표기하며 Kinovea (키노비아) 또는 PC-Crash 정밀 감정을 권장하세요. · 3요소를 각각 해당 필드에 개조식으로 적으세요: (1) laneAndPositionViolation(통행 위치·앞지르기 위반): 차로 사이 주행·우측 앞지르기·급차로 변경·끼어들기·보도 주행·중앙선 침범·역주행·자전거도로/차도 우측 가장자리 통행 위반·횡단보도 승차 횡단 등 영상에서 확인된 통행 방법 위반과 과실 방향. (2) safetyAndEquipmentNote(안전모·등화장치·동승·확인 한계): 안전모 착용·야간 등화장치 점등·동승자 수·무면허/음주 여부 등 영상에서 확인된 사실과 확인되지 않아 "미확인"으로 남긴 사항. (3) avoidabilityAndFaultNote(시야 차폐·회피 가능성·과실 조정): 시야 차폐·예견 가능성, 최초 노출~충돌 경과시간과 인지·반응시간(약 0.7~1.0초) + 제동거리 기준 회피 가능성, 과실 조정 요인과 불가항력(0:100) 판단 한계. · 관련 법령(legalBasis)에는 도로교통법 제13조①·②(차마의 통행·보도 주행 금지)·제13조의2(자전거·개인형 이동장치 통행 방법)·제21조·제22조(앞지르기)·제50조(특정 운전자의 준수사항 — 안전모·야간 등화장치·동승자 제한)와 「자동차사고 과실비율 인정기준」의 차대 이륜차·차대 자전거·PM 항목(거41-1·차45-2·차61-1~61-3 등 관련 항목)을 함께 인용하세요. · 이 앱의 과실 표기에서 A는 A차량(운전자·본인 기준), B는 B차량(상대)이며, 차대 이륜차·자전거·PM 사고에서는 B가 이륜차·자전거·PM 운전자입니다. A차량 무과실 0:100은 A 0% : B 100%를 뜻합니다.',
     '',
     '[사건 정보]',
     '- 의뢰인 진술: ' + (narrative || '(미입력)'),
@@ -635,6 +649,33 @@ function normalizeReport(raw, ctx) {
         forceMajeureNote: ''
       };
 
+  // ---- 차대 이륜차·자전거·PM(전동·공유 킥보드) 핵심 검토 (해당 사고일 때만 내용 유지) ----
+  const tw = (raw.twoWheelOrPmReview && typeof raw.twoWheelOrPmReview === 'object') ? raw.twoWheelOrPmReview : {};
+  const twFlag = tw.isTwoWheelOrPmCase;
+  const isTwoWheelOrPmCase = twFlag === true || twFlag === 'true' || twFlag === 1;
+  const twTargetRaw = cleanText(tw.targetType, 40);
+  const TARGET_ALIASES = [
+    { name: '이륜차(오토바이)', re: /이륜|오토바이|모터사이클|바이크/i },
+    { name: '자전거', re: /자전거/ },
+    { name: 'PM(전동·공유 킥보드)', re: /(^|[^A-Za-z])PM([^A-Za-z]|$)|킥보드|개인형\s*이동장치|전동\s*스쿠터/i }
+  ];
+  const twTargetHit = isTwoWheelOrPmCase ? TARGET_ALIASES.find(a => a.name === twTargetRaw || a.re.test(twTargetRaw)) : null;
+  const twoWheelOrPmReview = isTwoWheelOrPmCase
+    ? {
+        isTwoWheelOrPmCase: true,
+        targetType: twTargetHit ? twTargetHit.name : '',
+        laneAndPositionViolation: cleanText(tw.laneAndPositionViolation, 600),
+        safetyAndEquipmentNote: cleanText(tw.safetyAndEquipmentNote, 600),
+        avoidabilityAndFaultNote: cleanText(tw.avoidabilityAndFaultNote, 700)
+      }
+    : {
+        isTwoWheelOrPmCase: false,
+        targetType: '',
+        laneAndPositionViolation: '',
+        safetyAndEquipmentNote: '',
+        avoidabilityAndFaultNote: ''
+      };
+
   return {
     summary: cleanText(raw.summary, 400) || '요약을 생성하지 못했습니다.',
     faultA: a,
@@ -656,7 +697,8 @@ function normalizeReport(raw, ctx) {
     investigationGuidance: investigationList,
     speedDistanceNote: cleanText(raw.speedDistanceNote, 600),
     recommendedForensicTools,
-    pedestrianAvoidability
+    pedestrianAvoidability,
+    twoWheelOrPmReview
   };
 }
 

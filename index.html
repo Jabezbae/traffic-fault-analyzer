@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기</title>
-<meta name="description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 31유형 과실비율 계산, 상담 연결까지 한 번에">
+<meta name="description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 33유형 과실비율 계산, 상담 연결까지 한 번에">
 <meta name="theme-color" content="#1e3a5f">
 <link rel="canonical" href="https://traffic-fault-analyzer.vercel.app/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:site_name" content="교통사고 과실비율 AI 분석서">
 <meta property="og:title" content="교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기">
-<meta property="og:description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 31유형 과실비율 계산, 상담 연결까지 한 번에">
+<meta property="og:description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 33유형 과실비율 계산, 상담 연결까지 한 번에">
 <meta property="og:url" content="https://traffic-fault-analyzer.vercel.app/">
 <meta property="og:image" content="https://traffic-fault-analyzer.vercel.app/og-thumbnail.png?v=8">
 <meta property="og:image:secure_url" content="https://traffic-fault-analyzer.vercel.app/og-thumbnail.png?v=8">
@@ -21,7 +21,7 @@
 <meta property="og:image:alt" content="교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기 4탭 분석과 1200×630 썸네일">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기">
-<meta name="twitter:description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 31유형 과실비율 계산, 상담 연결까지 한 번에">
+<meta name="twitter:description" content="교통사고·난폭운전·보복운전·보험사기 4탭 진단부터 블랙박스·현장 사진 업로드, 33유형 과실비율 계산, 상담 연결까지 한 번에">
 <meta name="twitter:image" content="https://traffic-fault-analyzer.vercel.app/og-thumbnail.png?v=8">
 <meta name="twitter:image:alt" content="교통사고 과실비율 AI 분석서 — 교통사고 · 난폭 · 보복 · 보험사기 4탭 분석">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -554,6 +554,9 @@
     .ai-alert { background: rgba(248, 113, 113, 0.16); border-color: #f87171; }
     .ai-ped-card { border-color: #2dd4bf; }
     .ai-ped-card h3, .ai-ped-item h4 { color: #5eead4; }
+    .ai-tw-card { border-color: #60a5fa; }
+    .ai-tw-card h3, .ai-tw-item h4 { color: #93c5fd; }
+    .ai-tw-target { background: rgba(59, 130, 246, 0.18); border-color: rgba(96, 165, 250, 0.45); color: #dbeafe; }
     .ai-report-head { background: linear-gradient(135deg, #16314f, #1e4a78); }
   }
 
@@ -721,6 +724,13 @@
   .ai-ped-item h4 { margin: 0 0 4px; font-size: 12.5px; font-weight: 800; color: #0f766e; }
   .ai-ped-item p { margin: 0; font-size: 13px; line-height: 1.6; }
   .ai-ped-foot { margin: 9px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .ai-tw-card { border: 1.5px solid #1d4ed8; background: var(--surface-2); }
+  .ai-tw-card h3 { margin-bottom: 6px; color: #1d4ed8; }
+  .ai-tw-target { display: inline-block; margin: 0 0 2px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--navy); background: var(--navy-soft); color: var(--navy); font-size: 12px; font-weight: 800; }
+  .ai-tw-item { margin-top: 8px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
+  .ai-tw-item h4 { margin: 0 0 4px; font-size: 12.5px; font-weight: 800; color: #1d4ed8; }
+  .ai-tw-item p { margin: 0; font-size: 13px; line-height: 1.6; }
+  .ai-tw-foot { margin: 9px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
   .ai-forensic-banner { font-size: 12px; font-weight: 800; color: var(--navy); letter-spacing: 0.01em; margin-top: 2px; }
   .ai-forensic-banner span { font-weight: 600; color: var(--muted); margin-left: 4px; }
   details.ai-forensic { padding: 0; }
@@ -760,6 +770,7 @@
     #aiReportCard .no-print { display: none !important; }
     #aiReportCard .ai-report-body { gap: 10px; }
     #aiReportCard .ai-sec, #aiReportCard .ai-summary, #aiReportCard .ai-alert, #aiReportCard .ai-info-note, #aiReportCard .ai-multi-callout, #aiReportCard .ai-ped-card, #aiReportCard .ai-ped-item { break-inside: avoid; page-break-inside: avoid; }
+    #aiReportCard .ai-tw-card, #aiReportCard .ai-tw-item { break-inside: avoid; page-break-inside: avoid; }
     #aiReportCard details.ai-forensic > .ai-forensic-body { display: block !important; }
     .ai-report-head { border-radius: 0; }
   }
@@ -777,7 +788,7 @@
       </div>
       <div>
         <h1>교통사고 과실비율 <span>AI 분석서</span></h1>
-        <p>블랙박스 등록 · 31유형 과실비율 · 난폭·보복·보험사기 4탭 진단</p>
+        <p>블랙박스 등록 · 33유형 과실비율 · 난폭·보복·보험사기 4탭 진단</p>
       </div>
     </div>
     <span class="case-pill" id="caseCode">CASE-NEW</span>
@@ -1385,6 +1396,8 @@ const ACCIDENT_TYPES = [
   { group: '보행자 · 이륜 · 자전거 · PM', id: 'alley_ped', name: '이면도로(보차혼용) 보행자 사고', baseA: 80, baseB: 20, labelA: 'A차 (주행 차량)', labelB: 'B (보행자)', note: '기본 80:20 (보행자 우선도로·서행 의무 위반 시 90~100%)' },
   { group: '보행자 · 이륜 · 자전거 · PM', id: 'car_bike', name: '차 vs 자전거 (도로 주행·횡단)', baseA: 80, baseB: 20, labelA: 'A차 (자동차)', labelB: 'B (자전거)', note: '기본 80:20 (자전거 신호위반·역주행 시 대폭 조정)' },
   { group: '보행자 · 이륜 · 자전거 · PM', id: 'car_pm_moto', name: '차 vs 전동킥보드(PM)·이륜차 끼어들기', baseA: 40, baseB: 60, labelA: 'A차 (정상 직진)', labelB: 'B (PM/이륜차)', note: '기본 40:60 (불법 끼어들기·보도 진입·신호위반 시 0~20%)' },
+  { group: '보행자 · 이륜 · 자전거 · PM', id: 'pm_crosswalk_ride', name: '차 vs 자전거·PM(킥보드) 횡단보도 승차 횡단', baseA: 60, baseB: 40, labelA: 'A차 (직진 차량)', labelB: 'B (자전거·PM 승차 횡단)', note: '참고 60:40 (자전거·PM이 승차 상태로 횡단보도를 횡단 — 거41-1 취지 · 내려서 끌면 보행자 기준 100:0 · 보도 주행·신호위반 시 가감 · 도로교통법 제13조의2)' },
+  { group: '보행자 · 이륜 · 자전거 · PM', id: 'moto_lane_split', name: '차 vs 이륜차 우측·차로 사이 앞지르기', baseA: 25, baseB: 75, labelA: 'A차 (정상 주행 차량)', labelB: 'B (이륜차 우측·차로 사이 앞지르기)', note: '참고 25:75 (차로 사이 주행·우측 급진입 추월 시 이륜차 과실 가중 — 차45-2·차61-1 취지 · 상대 차 급진로변경·신호 불이행 시 대폭 조정 · 도로교통법 제21조·제22조)' },
 
   // 난폭 · 보복운전 의심
   { group: '난폭 · 보복운전 의심', id: 'retaliate_brake', name: '보복운전 고의 급제동 후방 추돌', baseA: 0, baseB: 100, labelA: 'A차 (피해 후행차)', labelB: 'B차 (고의 급제동)', note: '참고 0:100 (고의 급정거 입증 시 특수폭행·특수손괴 별도 검토)' },
@@ -3187,6 +3200,22 @@ function renderForensicTools(tools) {
   box.hidden = false;
 }
 
+function aiTwoWheelHtml(tw) {
+  if (!tw || tw.isTwoWheelOrPmCase !== true) return '';
+  const rows = [
+    ['🛣', '통행 위치·앞지르기 위반 (차로 사이·우측 앞지르기·보도·횡단보도 승차 횡단)', tw.laneAndPositionViolation],
+    ['🪖', '안전모·등화장치·동승·확인 한계 (무면허/음주는 확인 안 되면 미확인)', tw.safetyAndEquipmentNote],
+    ['⏱', '시야 차폐·회피 가능성·과실 조정 (인지·반응 약 0.7~1.0초 + 제동거리 기준)', tw.avoidabilityAndFaultNote]
+  ];
+  return '<section class="ai-sec ai-tw-card" id="aiTwoWheelCard">' +
+    '<h3>🛵 차대 이륜차·자전거·PM(킥보드) 핵심 검토</h3>' +
+    (tw.targetType ? '<div class="ai-tw-target">구분 · ' + escHtml(tw.targetType) + '</div>' : '') +
+    rows.map(row => '<div class="ai-tw-item"><h4>' + row[0] + ' ' + row[1] + '</h4>' +
+      (row[2] ? '<p>' + escHtml(row[2]) + '</p>' : '<p class="ai-empty">기재된 검토 내용이 없습니다.</p>') + '</div>').join('') +
+    '<p class="ai-tw-foot">※ 무면허·음주 여부·정확한 속도·대여(공유) 업체 정보는 영상만으로 확인되지 않으면 미확인으로 처리합니다. 보정 근거가 부족하면 0:100 무과실을 단정하지 않고 확인 불가(추정 한계)로 표기하며 Kinovea (키노비아)·PC-Crash 정밀 감정을 권장합니다.</p>' +
+  '</section>';
+}
+
 function aiPedestrianHtml(pa) {
   if (!pa || pa.isPedestrianCase !== true) return '';
   const rows = [
@@ -3280,6 +3309,7 @@ function renderAiReport(r, meta, evidence) {
         '</div>' +
         '<div class="ai-summary"><span class="ai-sec-kicker">한 줄 결론</span><p>' + escHtml(r.summary) + '</p></div>' +
         aiPedestrianHtml(r.pedestrianAvoidability) +
+        aiTwoWheelHtml(r.twoWheelOrPmReview) +
         aiEvidenceHtml(evidence) +
         '<section class="ai-sec"><h3>🕒 시각적 근거 · 타임라인</h3>' +
           (timeline.length
@@ -3360,6 +3390,15 @@ function buildAiReportText(r, meta) {
     lines.push('  · 회피 가능성: ' + (pa.avoidability || '(기재 없음)'));
     lines.push('  · 불가항력(무과실 0:100) 검토: ' + (pa.forceMajeureNote || '(기재 없음)'));
   }
+  const tw = r.twoWheelOrPmReview;
+  if (tw && tw.isTwoWheelOrPmCase === true) {
+    lines.push('');
+    lines.push('[차대 이륜차·자전거·PM(킥보드) 핵심 검토]');
+    lines.push('  · 구분: ' + (tw.targetType || '(미확인)'));
+    lines.push('  · 통행 위치·앞지르기 위반: ' + (tw.laneAndPositionViolation || '(기재 없음)'));
+    lines.push('  · 안전모·등화장치·동승·확인 한계: ' + (tw.safetyAndEquipmentNote || '(기재 없음)'));
+    lines.push('  · 시야 차폐·회피 가능성·과실 조정: ' + (tw.avoidabilityAndFaultNote || '(기재 없음)'));
+  }
   lines.push('');
   lines.push('[시각적 근거 · 타임라인]');
   (r.timeline || []).forEach(t => lines.push('  - ' + t.time + ' ' + (t.label ? '[' + t.label + '] ' : '') + t.detail));
@@ -3398,6 +3437,8 @@ function buildAiReportText(r, meta) {
 }
 
 const AI_TO_TYPE = [
+  [/(자전거|킥보드|전동|PM|개인형\s*이동장치)[^\n]{0,20}횡단보도|횡단보도[^\n]{0,20}(자전거|킥보드|전동|PM|개인형\s*이동장치)|승차\s*횡단/, 'pm_crosswalk_ride'],
+  [/(이륜|오토바이|바이크|모터사이클)[^\n]{0,20}(스플릿팅|차로\s*사이|우측|앞지르기|추월)|(스플릿팅|차로\s*사이)[^\n]{0,12}(이륜|오토바이|바이크)/, 'moto_lane_split'],
   [/동시[^\n]{0,6}(진로|차로|차선)/, 'lane_both'],
   [/진로변경|차로변경|차선변경|차로 변경|차선 변경|끼어들기|칼치기/, 'lane_change'],
   [/추돌|후방|후행/, 'rear_end'],
