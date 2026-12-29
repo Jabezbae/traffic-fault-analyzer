@@ -53,6 +53,8 @@ const ALLOWED_ANGLES_BY_ROLE = {
 const ROLE_ORDER = { A: 0, B: 1, W: 2 };
 const ROLE_NAME = { A: 'A차량', B: 'B차량', W: '목격 차량·CCTV' };
 const ROLE_SHORT = { A: 'A', B: 'B', W: '목격' };
+// 단일 채널(A차량 1개 채널만 · B차량 영상 없음 · A차량 후방 등 추가 채널 없음) 조건부 참고 추정 안내문
+const SINGLE_CHANNEL_NOTE = '단일 채널(전/후방 미구비) 조건부 참고 추정 — B차량 주행 경로·속도·사각지대 미확인으로 확정 불가';
 
 /* ============================================================================
  * 무료 AI 분석 하루 5회 제한 (한국시간 Asia/Seoul 자정 YYYY-MM-DD 기준)
@@ -178,9 +180,15 @@ function quotaSnapshot(req) {
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',
   properties: {
-    summary: { type: 'STRING', description: '한 줄 결론 (한국어, 60자 내외)' },
-    faultA: { type: 'INTEGER', description: 'A차량(기준 차량) 과실 비율 0~100 정수' },
-    faultB: { type: 'INTEGER', description: 'B차량(상대 차량) 과실 비율 0~100 정수. faultA와 합이 100' },
+    summary: { type: 'STRING', description: '한 줄 결론 (한국어, 60자 내외). abstain=true이면 "식별 불가 (판독 보류) — <한 줄 사유>" 형태로만 간결히' },
+    faultA: { type: 'INTEGER', nullable: true, description: 'A차량(기준 차량) 과실 비율 0~100 정수. abstain=true이면 null (숫자를 지어내지 말 것)' },
+    faultB: { type: 'INTEGER', nullable: true, description: 'B차량(상대 차량) 과실 비율 0~100 정수. faultA와 합이 100. abstain=true이면 null' },
+    abstain: { type: 'BOOLEAN', description: '식별 불가·판독 보류 여부. 블랙박스 액정 재촬영본(비원본 촬영본), 야간 저조도·빛 번짐·역광, 저해상도로 차량·보행자·차선·신호·충돌 지점 식별이 어렵거나 사고 유형·객체 확신이 낮으면 true. 이때 추측성 사고 경위·과실비율·가설을 쓰지 말 것' },
+    faultRatioWithheld: { type: 'BOOLEAN', description: '과실비율 산정 보류 여부. abstain와 같은 값 (abstain=true이면 true, 정상 판독이면 false)' },
+    ratioA: { type: 'INTEGER', nullable: true, description: 'A차량 과실 비율(faultA와 같은 값). abstain=true이면 null' },
+    ratioB: { type: 'INTEGER', nullable: true, description: 'B차량 과실 비율(faultB와 같은 값). abstain=true이면 null' },
+    abstainReason: { type: 'STRING', description: '판독 보류 사유 한 줄 (예: "블랙박스 액정 재촬영본 · 야간 저조도로 핵심 객체 식별 불가"). 정상 판독이면 빈 문자열' },
+    requiredMaterials: { type: 'ARRAY', description: '판독 보류 시 추가 확보 필요 자료 2~4개 (원본 MP4/AVI 파일, 원본 연속 프레임, 현장 CCTV, 양측 진술 등). 정상 판독이면 빈 배열', items: { type: 'STRING' } },
     confidence: { type: 'STRING', enum: ['높음', '보통', '낮음'] },
     contactStatus: { type: 'STRING', enum: ['접촉 확인', '비접촉 정황', '미확인'] },
     sameIncidentCheck: {
@@ -334,7 +342,8 @@ const RESPONSE_SCHEMA = {
     }
   },
   required: [
-    'summary', 'faultA', 'faultB', 'confidence', 'contactStatus', 'sameIncidentCheck',
+    'summary', 'faultA', 'faultB', 'abstain', 'faultRatioWithheld', 'ratioA', 'ratioB', 'abstainReason', 'requiredMaterials',
+    'confidence', 'contactStatus', 'sameIncidentCheck',
     'accidentType', 'timeline', 'keyEvidence', 'legalBasis', 'unverifiedPoints', 'expertChecklist',
     'isMultiVehicle', 'multiVehicleNote', 'evidencePreservation', 'physicalDamageAnalysis',
     'opticalLimitations', 'investigationGuidance', 'speedDistanceNote', 'recommendedForensicTools',
@@ -342,7 +351,8 @@ const RESPONSE_SCHEMA = {
     'twoWheelOrPmReview', 'pedestrianAvoidability'
   ],
   propertyOrdering: [
-    'summary', 'faultA', 'faultB', 'confidence', 'contactStatus', 'sameIncidentCheck',
+    'summary', 'faultA', 'faultB', 'abstain', 'faultRatioWithheld', 'ratioA', 'ratioB', 'abstainReason', 'requiredMaterials',
+    'confidence', 'contactStatus', 'sameIncidentCheck',
     'accidentType', 'timeline', 'keyEvidence', 'legalBasis', 'unverifiedPoints', 'expertChecklist',
     'isMultiVehicle', 'multiVehicleNote', 'evidencePreservation', 'physicalDamageAnalysis',
     'opticalLimitations', 'investigationGuidance', 'speedDistanceNote', 'recommendedForensicTools',
@@ -454,12 +464,12 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint 
     '[반드시 지킬 원칙 — 과학수사 감정의 엄격한 정직성]',
     '1. 사진에서 직접 확인한 사실만 keyEvidence에 적으세요. 번호판·간판·차종 등 흐릿하거나 가려진 글자는 절대 추측해서 읽지 말고, 필요하면 unverifiedPoints에 적으세요.',
     '2. 방향지시등 점등, 접촉 여부, 정확한 속도, 안전거리(m), 신호 색, 운전자 시선처럼 사진만으로 확정할 수 없는 것은 단정하지 말고 unverifiedPoints에 적으세요.',
-    '3. 한쪽 영상만 있어도 분석은 정상 진행합니다. B차량(어느 각도든 B채널 영상)이 없으면 B차량의 시점·행동은 A영상에 보이는 범위에서만 판단하고 그 한계를 unverifiedPoints에 밝히세요. B차량 영상이 없으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "B차량 영상 미제공"이라고 적으세요. A차량(어느 각도든 A채널 영상)이 없고 B차량 영상만 있으면 반대로 A차량의 행동을 B영상에 보이는 범위에서만 판단하고 sameIncidentCheck.verdict는 "확인 불가", note에는 "A차량 영상 미제공"이라고 적으세요. A·B 당사자 영상이 모두 없고 목격 차량·CCTV 프레임만 있으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "A·B차량 영상 미제공 — 목격·CCTV만 제공"이라고 적으세요.',
+    '3. 한쪽 영상만 있어도 분석은 정상 진행합니다. B차량(어느 각도든 B채널 영상)이 없으면 B차량의 시점·행동은 A영상에 보이는 범위에서만 판단하고 그 한계를 unverifiedPoints에 밝히세요. B차량 영상이 없으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "B차량 영상 미제공"이라고 적으세요. A차량(어느 각도든 A채널 영상)이 없고 B차량 영상만 있으면 반대로 A차량의 행동을 B영상에 보이는 범위에서만 판단하고 sameIncidentCheck.verdict는 "확인 불가", note에는 "A차량 영상 미제공"이라고 적으세요. A·B 당사자 영상이 모두 없고 목격 차량·CCTV 프레임만 있으면 sameIncidentCheck.verdict는 "확인 불가", note에는 "A·B차량 영상 미제공 — 목격·CCTV만 제공"이라고 적으세요. A차량 단일 채널만 제공돼 B차량 영상과 A차량 후방 등 추가 채널이 모두 없으면 규칙 30 (마)의 단일 채널 조건부 참고 추정을 적용하세요.',
     '4. sameIncidentCheck는 A와 B 프레임이 같은 장소·차량·상황(같은 사고)인지 비교한 결과입니다. 날씨·도로구조·차량이 뚜렷이 다르면 "불일치 가능"으로 하고 그 근거를 note에 적으세요.',
-    '5. faultA, faultB는 0~100 정수이고 합이 정확히 100이어야 합니다. A는 A차량(본인·기준 차량), B는 B차량(상대 차량) 기준이며 한쪽 영상만 제공돼도 이 구도를 유지하세요. 손해보험협회 「자동차사고 과실비율 인정기준」은 참고 출발점(보험업계 실무 관행)일 뿐 법원 판결도 법령도 아니므로, 최종 과실 판단은 도로교통법 등 관련 법령 위반·법원 판례 취지·구체적 사실관계(예견 가능성·회피 가능성·속도/거리·시야 가림·인과관계)를 우선해 조정하세요. 진로변경·신호위반·중앙선 침범 등 명백한 위반이 있으면 그 차량의 과실을 높게 잡고, 영상이 빈약하면 신중한 중간값과 낮은 confidence를 주세요. "손해보험협회 기준이므로 X:Y 확정" 같은 어투는 금지하며, 협회 도표와 결론이 다를 수 있으면 그 차이를 summary·legalBasis·unverifiedPoints와 faultBasis에 밝히세요.',
+    '5. faultA, faultB는 0~100 정수이고 합이 정확히 100이어야 합니다(단, 규칙 30의 abstain=true이면 faultA·faultB·ratioA·ratioB는 모두 null로 두고 숫자를 지어내지 마세요. 정상 판독이면 ratioA=faultA, ratioB=faultB, faultRatioWithheld=false로 같은 값을 넣으세요). A는 A차량(본인·기준 차량), B는 B차량(상대 차량) 기준이며 한쪽 영상만 제공돼도 이 구도를 유지하세요. 손해보험협회 「자동차사고 과실비율 인정기준」은 참고 출발점(보험업계 실무 관행)일 뿐 법원 판결도 법령도 아니므로, 최종 과실 판단은 도로교통법 등 관련 법령 위반·법원 판례 취지·구체적 사실관계(예견 가능성·회피 가능성·속도/거리·시야 가림·인과관계)를 우선해 조정하세요. 진로변경·신호위반·중앙선 침범 등 명백한 위반이 있으면 그 차량의 과실을 높게 잡고, 영상이 빈약하면 신중한 중간값과 낮은 confidence를 주세요. "손해보험협회 기준이므로 X:Y 확정" 같은 어투는 금지하며, 협회 도표와 결론이 다를 수 있으면 그 차이를 summary·legalBasis·unverifiedPoints와 faultBasis에 밝히세요.',
     '6. timeline의 time은 제공된 프레임 타임스탬프(예: 00:07)를 쓰고, 프레임 사이 구간은 "약 00:05~00:08"처럼 표현하세요.',
     '7. legalBasis는 도로교통법 조문과 「자동차사고 과실비율 인정기준」 항목·판례 요지를 3~6개로 간결히 적으세요. 아래에 적힌 조문만 인용하고, 확실하지 않으면 조문 번호 없이 원칙만 쓰세요.',
-    '   · 도로교통법 제5조 신호·지시에 따를 의무(시행규칙 별표 2 점멸신호의 뜻: 황색점멸=다른 교통·안전표지에 주의하며 진행(서행·주의), 적색점멸=정지선·횡단보도·교차로 직전 일시정지 후 주의하며 진행) / 제10조 도로 횡단(도로 횡단 방법) / 제12조 어린이 보호구역(통행속도 시속 30km 이내) / 제12조의2 노인 및 장애인 보호구역 / 제13조①·② 차마의 통행·보도 주행 금지 / 제13조③ 중앙선 침범 금지 / 제13조의2 자전거·개인형 이동장치 통행 방법(우측 가장자리 통행·횡단보도 승차 횡단 금지) / 제14조⑤ 진로변경 금지장소 / 제15조③ 전용차로 통행 제한 / 제17조③ 속도 위반 / 제18조 횡단·유턴·후진 금지 / 제19조① 안전거리 확보 / 제19조③ 진로변경 시 안전확인(정상 통행 방해 우려 시 금지) / 제19조④ 급제동 금지 / 제20조 진로 양보의무 / 제21조 앞지르기 방법 / 제22조 앞지르기 금지 시기 및 장소(③ 교차로·터널 안·다리 위 등) / 제25조 교차로 통행방법(① 우회전·② 좌회전) / 제26조 교통정리 없는 교차로 양보 / 제27조 보행자 보호의무(⑥ 보행자우선도로 등 서행·일시정지, ⑦ 어린이보호구역 횡단보도 앞 일시정지) / 제28조의2 보행자우선도로 / 제38조① 차의 신호(방향지시기) / 제39조④ 적재물 고정 의무 / 제43조 무면허운전 금지 / 제44조 술에 취한 상태에서의 운전 금지(혈중알코올농도 0.03% 이상) / 제46조의3 난폭운전 금지 / 제48조① 안전운전 의무 / 제49조①2호 어린이 등 발견 시 일시정지 / 제49조①7호 안전확인 없이 문을 열거나 내리지 않을 의무 / 제50조 특정 운전자의 준수사항(인명보호 장구(안전모)·전조등·미등(야간 등화)·동승자 제한) / 제54조 교통사고 발생 시의 조치(즉시 정차·구호·신고) / 제60조①·② 고속도로 차로별 통행·갓길 통행금지·고속도로 앞지르기 방법 / 제61조 고속도로 전용차로 / 제62조 고속도로등 횡단·유턴·후진 금지 / 제63조 고속도로등 보행자 등 통행·횡단 금지 / 제64조 고속도로등 정차·주차 금지(단서 3호 고장·4호 통행료) / 제65조 고속도로 진입 시 우선순위 / 제66조 고장자동차의 표지 설치 / 제67조② 고속도로등 운전자 준수사항(표지 비치·우측 가장자리 정지·표지 설치) / 제68조② 도로에 물건 방치 금지 / 제68조③2호 도로에서 교통에 방해되는 방법으로 눕거나 앉거나 서 있는 행위 금지 / 시행규칙 제39조①·별표 9 고속도로 차로별 통행 차종 / 시행규칙 제40조 고장자동차의 표지(안전삼각대·밤에는 불꽃신호기 등) / 국가배상법 제5조 영조물의 설치·관리의 하자',
+    '   · 도로교통법 제5조 신호·지시에 따를 의무(시행규칙 별표 2 점멸신호의 뜻: 황색점멸=다른 교통·안전표지에 주의하며 진행(서행·주의), 적색점멸=정지선·횡단보도·교차로 직전 일시정지 후 주의하며 진행) / 제10조 도로 횡단(도로 횡단 방법) / 제12조 어린이 보호구역(통행속도 시속 30km 이내) / 제12조의2 노인 및 장애인 보호구역 / 제13조①·② 차마의 통행·보도 주행 금지 / 제13조③ 중앙선 침범 금지 / 제13조의2 자전거·개인형 이동장치 통행 방법(우측 가장자리 통행·횡단보도 승차 횡단 금지) / 제14조⑤ 진로변경 금지장소 / 제15조③ 전용차로 통행 제한 / 제17조③ 속도 위반 / 제18조 횡단·유턴·후진 금지 / 제19조① 안전거리 확보 / 제19조③ 진로변경 시 안전확인(정상 통행 방해 우려 시 금지) / 제19조④ 급제동 금지 / 제20조 진로 양보의무 / 제21조 앞지르기 방법 / 제22조 앞지르기 금지 시기 및 장소(③ 교차로·터널 안·다리 위 등) / 제25조 교차로 통행방법(① 우회전·② 좌회전) / 제25조의2 회전교차로 통행방법(선진입·회전 중 차량 우선, 후진입 차량 일시정지·양보) / 제26조 교통정리 없는 교차로 양보 / 제27조 보행자 보호의무(⑥ 보행자우선도로 등 서행·일시정지, ⑦ 어린이보호구역 횡단보도 앞 일시정지) / 제28조의2 보행자우선도로 / 제38조① 차의 신호(방향지시기) / 제39조④ 적재물 고정 의무 / 제43조 무면허운전 금지 / 제44조 술에 취한 상태에서의 운전 금지(혈중알코올농도 0.03% 이상) / 제46조의3 난폭운전 금지 / 제48조① 안전운전 의무 / 제49조①2호 어린이 등 발견 시 일시정지 / 제49조①7호 안전확인 없이 문을 열거나 내리지 않을 의무 / 제50조 특정 운전자의 준수사항(인명보호 장구(안전모)·전조등·미등(야간 등화)·동승자 제한) / 제54조 교통사고 발생 시의 조치(즉시 정차·구호·신고) / 제60조①·② 고속도로 차로별 통행·갓길 통행금지·고속도로 앞지르기 방법 / 제61조 고속도로 전용차로 / 제62조 고속도로등 횡단·유턴·후진 금지 / 제63조 고속도로등 보행자 등 통행·횡단 금지 / 제64조 고속도로등 정차·주차 금지(단서 3호 고장·4호 통행료) / 제65조 고속도로 진입 시 우선순위 / 제66조 고장자동차의 표지 설치 / 제67조② 고속도로등 운전자 준수사항(표지 비치·우측 가장자리 정지·표지 설치) / 제68조② 도로에 물건 방치 금지 / 제68조③2호 도로에서 교통에 방해되는 방법으로 눕거나 앉거나 서 있는 행위 금지 / 시행규칙 제39조①·별표 9 고속도로 차로별 통행 차종 / 시행규칙 제40조 고장자동차의 표지(안전삼각대·밤에는 불꽃신호기 등) / 국가배상법 제5조 영조물의 설치·관리의 하자 / 교통사고처리 특례법 제3조 제2항(12대 중과실 — 제6호 횡단보도 보행자 보호의무 위반)',
     '8. expertChecklist는 교통사고감정사·보험사·법원 제출 전 사람이 추가로 확인해야 할 항목(원본 영상 프레임 단위 판독, 차량 손상 부위 대조, 블랙박스 시각·GPS, 상대 진술, 보험사 과실비율 조정 등)을 4~7개 적으세요.',
     '9. 모든 출력은 한국어로, 개조식(명사형 종결)으로 간결하게 쓰세요.',
     '10. 이 분석은 참고용 1차 추정이며 법적 효력이 있는 감정서가 아닙니다. summary에 그 취지를 과장 없이 반영하세요. 손해보험협회 과실비율 인정기준은 참고 출발점일 뿐 법령·판례가 아니며 최종 판단은 도로교통법 위반·판례 취지·구체적 사실관계가 우선한다는 점도 faultBasis에 과장 없이 밝히세요.',
@@ -482,6 +492,8 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint 
     '27. 어린이·노인·장애인 보호구역·보행자우선도로 및 야간 노상 누워 있는 보행자 역과 보강: ① 어린이보호구역(도로교통법 제12조, 통행속도 시속 30km 이내)·노인 및 장애인 보호구역(제12조의2)·보행자우선도로(제28조의2·제27조⑥2호·제8조③2호)에서는 차마의 서행·일시정지 의무가 가중되고, 어린이 발견 시 일시정지 의무(제49조①2호)와 보호구역 내 신호기 없는 횡단보도 앞 일시정지 의무(제27조⑦)가 있습니다. 어린이의 갑작스러운 출현은 예견 가능성이 인정되기 쉬우므로 summary·legalBasis·faultBasis에 반영하고, 보호구역 표지·신호 유무로 가감하세요. ② 야간 노상에 술에 취해 누워 있는 보행자 역과 사고(전조등 조사 범위 밖·주변 조도·어두운 복장·좌·우회전 코너 A필러/보닛 사각지대)에서는 도로교통법 제68조③2호(도로에서 교통에 방해되는 방법으로 눕거나 앉거나 서 있는 행위 금지)·제48조①·제27조(해당 시)를 인용하고, 신뢰의 원칙(운전자는 통상의 주의로 예견 가능한 사고만 회피하면 됨)과 대법원의 예견·회피 가능성 판례 경향(운전자 무과실 다툼)을 협회 차대 보행자 참고 도표와 비교해 차이를 병기하세요. 음주 여부는 영상으로 확인되지 않으면 "미확인"으로 두고, 정확한 조도·거리 보정이 안 되면 "확인 불가(추정 한계)"로 표기하며 야간 현장 재연·Kinovea (키노비아)·PC-Crash 정밀 감정을 권장하세요.',
     '28. 장소·신호 환각 금지 · 후방 카메라(입력 각도 불일치) · 재촬영본 판별: ① 사고 장소와 신호는 영상에 실제로 보이는 것으로만 판단하세요. 영상에 신호등·교차로가 보이지 않는데 사건 정보의 placeHint(사용자 입력, 참고용)에 "신호등 있는 교차로" 등이 적혀 있더라도 그 입력을 근거로 "신호등 있는 교차로 사고"로 단정하지 말고, 영상에서 확인되는 실제 장소를 기준으로 판단하며, 입력값과 영상이 다르면 그 불일치를 unverifiedPoints에 적으세요. ② 자동세차장·주유소·LPG충전소·주차장 등 도로 외 구역(진출입로 포함) 사고는 실제로 보이는 시설·구역(세차 베이·주유기·충전소·주차면·출입구·통행로)을 기준으로 통행 우선관계와 주의의무를 판단하고, 도로교통법상 교차로·신호 규정을 그대로 적용한다고 단정하지 마세요. ③ 사용자가 채널 촬영 각도를 "전방"으로 두었더라도, 화면 우하단의 "R"(후방) 표시나 뒤차의 전면부·자차 차량 후면부가 화면에 보이는 배치상 후방 카메라 영상으로 보이면 실제 시점을 후방 카메라로 추정해 판단하세요. 이때 움직이는 차량 자체가 아니라 고정 배경(건물·간판·주차 차량·기둥)의 크기 변화와 흐름 방향으로 전진/후진 방향을 판별하고(고정 배경이 다가오며 커지면 그 방향으로 진행), 입력된 각도("전방")와 실제 추정 시점(후방)이 다르면 그 불일치를 unverifiedPoints에 적으세요. ④ 블랙박스 액정 모니터를 스마트폰으로 다시 찍은 재촬영본(LCD 테두리·베젤, 일시정지 "||" 아이콘, 손가락·케이스 반사, 화면 기울어짐 등)으로 보이면 재촬영본 한계를 unverifiedPoints에 반드시 명시하세요 — 정확한 접촉 시각·속도·방향지시등 점등 여부를 이 영상만으로 확정할 수 없고, 원본 SD카드의 원본 파일 확인이 필요하다는 점을 적으세요. ⑤ placeHint가 비어 있거나 "(미입력)"이면 영상에서 보이는 시설·신호로 스스로 판단하세요. 사용자 입력(placeHint·채널 각도·사고유형)은 참고용이며, 영상과 다르면 영상에서 직접 확인된 사실을 우선하고 그 차이를 unverifiedPoints에 적으세요.',
     '29. 후진(역돌) vs 전진·추돌 우선 판별 · 세차장·주유소·충전소·주차장 대기열 관성 문구 금지: ① 사고를 판단하기 전에 시간순 프레임에서 "누가 움직여 거리가 좁혀졌는지"를 먼저 판별하세요. 카메라 장착 차량(A차량) 기준으로 고정 배경(세차장 셔터·캐노피·건물·기둥·바닥선·주차 차량·간판)의 위치·크기 변화와 상대 차량의 크기 변화를 나란히 비교해, (a) 고정 배경이 거의 움직이지 않는데(A차량 정차·서행) 앞차·상대 차량이 커지며 다가오면 → "선행/상대 차량 후진(역돌) 충돌"을 최우선으로 검토하세요. (b) 반대로 고정 배경이 카메라 쪽으로 빠르게 다가오며 정차 중인 앞차가 커지면 → A차량의 전방 추돌을 검토하세요. (c) 저화질·프레임 간격상 A차량의 이동량과 상대 차량의 후진량을 확정할 수 없으면 어느 한쪽으로 단정하지 말고 두 가능성(앞차 후진 역돌 vs 뒤차 전진 추돌)을 모두 unverifiedPoints와 쟁점(summary·keyEvidence·timeline)에 병기하며, 원본 연속 프레임·후진등 점등·블랙박스 속도/GPS 기록 확인이 필요하다는 점을 unverifiedPoints·expertChecklist에 적으세요. ② 세차장·자동세차장·주유소·충전소·주차장 진출입로와 대기열처럼 저속으로 차량이 줄서서 기다리는 도로 외 구역에서는, 명확한 영상 근거(급제동 브레이크등 점등·타이어 잠김·스키드마크·빠른 선행 주행 속도 등)가 없이 "급정거 여부", "안전거리 확보 의무", "전방주시 태만" 같은 일반 도로 후미추돌 관성 문구를 기계적으로 작성하지 마세요. 그런 문구는 실제 영상 근거가 있을 때만 쓰고, 근거가 없으면 summary·multiVehicleNote·faultBasis·legalBasis에 넣지 말고 "대기·저속 구역으로 급제동·안전거리 위반 정황은 영상에서 확인되지 않음"이라고 사실대로 적으세요. ③ 앞차 후진(역돌) 정황이 있거나 배제되지 않으면 도로교통법 제18조 제1항(후진 금지·주의 의무)을 legalBasis·faultBasis의 검토 항목에 반드시 포함하세요. 다만 세차장·주유소·주차장 같은 도로 외 구역이면 제18조를 도로에 그대로 적용한다고 단정하지 말고 일반 주의 의무와 「자동차사고 과실비율 인정기준」의 주차장·후진 항목을 참고 기준으로 함께 적으세요. 관리자·안내원의 수신호 유무, 후진등 점등 여부, 경적 등 경고 여부, 뒤차(A차량)의 정차 시점과 회피 가능성도 함께 확인하세요.',
+    '30. 식별 불가 · 판독 보류(abstain) 최우선 판정 — 추측 판독 금지: 다음 중 하나라도 해당하면 사고 경위·유형·과실비율을 추측해서 쓰지 말고 즉시 abstain=true, faultRatioWithheld=true, faultA=null, faultB=null, ratioA=null, ratioB=null, confidence="낮음"으로 응답하고 abstainReason에 간결한 사유(예: "블랙박스 액정 재촬영본 · 야간 저조도로 핵심 객체 식별 불가")를 적으세요. ① 블랙박스 액정 모니터를 휴대폰으로 다시 찍은 재촬영본(비원본 촬영본 — LCD 테두리·베젤, 일시정지 "||" 아이콘, 손가락·케이스 반사, 화면 기울어짐, 모아레·주사선)이고 그 화면만으로 차량·차선·신호·충돌 지점의 식별이 어렵거나, ② 야간·저조도·빛 번짐·역광·악천후로 차량·보행자·차선·신호·충돌 지점 중 핵심 객체의 식별이 어려우거나, ③ 해상도·흔들림·키프레임 간격 때문에 차대차·차대 보행자 같은 사고 유형이나 충돌 주체를 신뢰성 있게 확정할 수 없거나, ④ 객체·사고 유형 확신이 낮거나(confidence "낮음") 야간 재촬영본 화질 한계로 핵심 쟁점이 불분명한 경우입니다. · abstain=true일 때는 summary를 "식별 불가 (판독 보류) — <한 줄 사유>" 형태로만 쓰고, 추측성 사고 경위·가설·대안 시나리오·예상 사고 유형·가짜 타임라인·법령 추정·과실 가감산을 지어내지 마세요. timeline은 빈 배열, keyEvidence는 빈 배열, legalBasis·faultBasis는 빈 배열·빈 문자열, accidentType은 "식별 불가 (판독 보류)"로 두고, requiredMaterials에 추가 확보 필요 자료(원본 MP4/AVI 파일, 원본 연속 프레임, 사고 지점 CCTV, 양측 진술 등)를 2~4개 적으세요. 쓸데없는 추측으로 "그럴듯한 판독"을 만들지 말고 식별이 안 되면 식별 불가라고 끝내세요. · (가) 보행자·횡단보도 오인 금지: 야간·저조도·휴대폰 액정 재촬영본·저해상도 정지 사진에서 차량 전조등 불빛, 횡단보도 노면표시(흰 줄무늬), 가로등·간판 반사, 그림자·빛 번짐을 보행자로 단정하지 마세요. 사람의 형체(머리·몸통·다리·걸음 동작)가 여러 프레임에서 연속으로 확인되고 보행자와 차량의 충돌·접촉·급제동 회피가 분명할 때만 차대 보행자 사고로 판단하고, 아니면 차대차 사고로 보거나 식별 불가로 보류하세요. · (나) 회전교차로(라운드어바웃) 판별: 원형 교통섬(중앙섬), 양보선(역삼각형·점선), 진출입부, 회전 방향이 보이면 회전교차로 사고로 판단하고 도로교통법 제25조의2(회전교차로 통행방법)를 적용하세요 — 이미 회전교차로 안에서 회전 중인 차량(선진입 차량)이 우선이며, 후진입 차량은 교차로 직전 일시정지·양보 의무가 있습니다. 회전교차로로 보이면 "차대 보행자·횡단보도 부근"으로 오인하지 말고 차대차 사고로 검토하세요. · (다) 차대 보행자 사고로 확정된 경우에만 도로교통법 제27조 제1항(보행자의 보호)과 교통사고처리 특례법 제3조 제2항 제6호(횡단보도 보행자 보호의무 위반 — 12대 중과실 여부)를 검토하고, 차대차 문맥에는 보행자 용어(제27조·횡단보도 보호, "안전거리 확보" 같은 차대차 용어를 보행자에게 혼용하는 것 포함)를 섞지 마세요. · (라) 판단이 확실해 abstain=false이면 faultA·faultB(합 100)와 같은 값의 ratioA·ratioB를 숫자로, faultRatioWithheld=false로 반환하세요. · (마) 단일 채널(A차량 1개 채널만 업로드 · B차량 영상 없음 · A차량 후방 등 추가 채널 없음) 조건부 참고 추정: 화질이 정상이면 abstain하지 말고 영상에서 확인 가능한 사실관계·적용 법령·쟁점은 작성하되, B차량의 주행 상황·경로·속도·사각지대를 완벽하게 예측할 수 없으므로 과실비율을 확정·단정하지 마세요("B차량의 일방 과실로 판단됨", "90:10 확정" 같은 어투 금지). summary·faultBasis·faultA·faultB의 어투는 "~일 가능성이 높으나 B차량 및 반대 방향 영상 확인 시 변동 가능" 형태로 제한하고, summary와 unverifiedPoints에 "단일 채널(전/후방 미구비) 조건부 참고 추정 — B차량 주행 경로·속도·사각지대 미확인으로 확정 불가" 문구를 반드시 넣으세요. A차량 영상이 전방 1개뿐이며 후방 채널과 B차량 영상이 모두 없을 때 적용합니다.',
+    '31. 전문 법률·감정 표준 문체 · 도표 번호·차종·연식 환각 차단: ① 모든 서술은 한국 교통사고 감정·손해사정 의견서의 개조식 법률·전문 문체로 쓰고, 구어체·블로그체(예: "뒤로 빼다가", "박았다", "역돌", "급정거" 남발, "확 꺾었다", "쾅" 등)를 금지하세요. 표준 용어는 도로교통법 공식 용어와 일상 표준 표현(후진, 추돌, 급제동, 진로변경, 안전거리, 횡단보도, 전조등·미등, 방향지시등, 인명보호 장구(안전모), 시야 가림)만 쓰세요. ② 보고서 섹션 제목은 다음 표준 머리말로 고정하세요: "사실관계(영상 확인 가능)" · "판독 한계(미확인 사항)" · "적용 법령 및 12대 중과실(교특법 제3조 제2항) 검토" · "과실 가감산 요소(현저한·중대한 과실)" · "예상 기본·수정 과실비율(또는 미산정)" · "추가 확보 필요 자료". 각 내용을 해당 필드에 배분하세요: 사실관계(영상 확인 가능)=timeline·keyEvidence, 판독 한계(미확인 사항)=unverifiedPoints·opticalLimitations, 적용 법령 및 12대 중과실(교특법 제3조 제2항) 검토=legalBasis·majorityFaultCheck, 과실 가감산 요소(현저한·중대한 과실)=faultBasis, 예상 기본·수정 과실비율(또는 미산정)=summary·faultA·faultB(abstain=true이면 "미산정"), 추가 확보 필요 자료=requiredMaterials·expertChecklist·evidencePreservation. ③ 도표 번호·차종·연식 환각 절대 금지: 손해보험협회 「자동차사고 과실비율 인정기준」 도표 번호, 차종(모델명), 연식·번호판은 영상·진술에서 확실히 확인된 경우에만 적고, 확실한 근거가 없으면 번호·차종을 지어내지 말고 "적용 도표 확인 필요", 차종은 "차종 미확인"으로 표기하세요. 모르는 도표 번호·개별 판례 번호·차종·연식을 절대 지어내지 마세요. ④ 단일 채널 조건부 추정 문구: A차량 단일 채널(전/후방 미구비, B차량 영상 없음)이면 결론·과실비율 서술에 "단일 채널(전/후방 미구비) 조건부 참고 추정 — B차량 주행 경로·속도·사각지대 미확인으로 확정 불가"를 명시하고, "~일 가능성이 높으나 B차량 및 반대 방향 영상 확인 시 변동 가능"의 제한적 어투만 사용하세요.',
     '',
     '[사건 정보]',
     '- 의뢰인 진술: ' + (narrative || '(미입력)'),
@@ -590,14 +602,28 @@ function normalizeReport(raw, ctx) {
     '같은 사고': '일치', '다른 사고 가능': '불일치 가능', '다른 사고 가능성': '불일치 가능', '판단 불가': '확인 불가'
   };
 
-  let a = Math.round(Number(raw.faultA));
-  let b = Math.round(Number(raw.faultB));
-  if (!Number.isFinite(a) && !Number.isFinite(b)) { a = 50; b = 50; }
-  else if (!Number.isFinite(a)) a = 100 - b;
-  else if (!Number.isFinite(b)) b = 100 - a;
-  a = Math.max(0, Math.min(100, a));
-  b = Math.max(0, Math.min(100, b));
-  if (a + b !== 100) { b = 100 - a; } // A 기준으로 합 100에 맞춤
+  // ---- 식별 불가 · 판독 보류(abstain) 판별 ----
+  // 규칙 30: abstain=true / faultRatioWithheld=true / ratioA·ratioB·faultA·faultB 중 하나라도 null(빈 값)이면
+  // 과실비율 숫자를 절대 만들어 내지 않는다(faultA·faultB·ratioA·ratioB 모두 null).
+  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const flagTrue = v => v === true || v === 'true' || v === 1;
+  const explicitNull = (o, k) => hasOwn(o, k) && (o[k] === null || o[k] === '');
+  const abstain = flagTrue(raw.abstain) || flagTrue(raw.faultRatioWithheld) ||
+    explicitNull(raw, 'ratioA') || explicitNull(raw, 'ratioB') ||
+    explicitNull(raw, 'faultA') || explicitNull(raw, 'faultB');
+
+  let a = null;
+  let b = null;
+  if (!abstain) {
+    a = Math.round(Number(raw.faultA));
+    b = Math.round(Number(raw.faultB));
+    if (!Number.isFinite(a) && !Number.isFinite(b)) { a = 50; b = 50; }
+    else if (!Number.isFinite(a)) a = 100 - b;
+    else if (!Number.isFinite(b)) b = 100 - a;
+    a = Math.max(0, Math.min(100, a));
+    b = Math.max(0, Math.min(100, b));
+    if (a + b !== 100) { b = 100 - a; } // A 기준으로 합 100에 맞춤
+  }
 
   const sic = (raw.sameIncidentCheck && typeof raw.sameIncidentCheck === 'object') ? raw.sameIncidentCheck : {};
   const verdictRaw = cleanText(sic.verdict || raw.sameIncidentCheck || '', 40);
@@ -779,32 +805,64 @@ function normalizeReport(raw, ctx) {
         avoidabilityAndFaultNote: ''
       };
 
+  // ---- 식별 불가·판독 보류 시 사유·추가 확보 자료 ----
+  const DEFAULT_ABSTAIN_REASON = '블랙박스 액정 재촬영본 · 야간 저조도로 핵심 객체 식별 불가';
+  const DEFAULT_REQUIRED_MATERIALS = [
+    '원본 블랙박스 영상 파일(MP4/AVI) — 재촬영본이 아닌 원본',
+    '사고 전후 원본 연속 프레임(차량·차선·신호가 식별되는 장면)',
+    '현장 위치·도로 구조(회전교차로 여부)와 양측 진술, 현장 CCTV'
+  ];
+  const abstainReason = abstain ? (cleanText(raw.abstainReason, 300) || DEFAULT_ABSTAIN_REASON) : '';
+  let requiredMaterials = abstain ? strList(raw.requiredMaterials, 6, 220) : [];
+  if (abstain && !requiredMaterials.length) requiredMaterials = DEFAULT_REQUIRED_MATERIALS.slice();
+
+  // ---- 단일 채널(A차량 1개 채널만 · B차량 영상 없음 · A차량 후방 등 추가 채널 없음) 조건부 참고 추정 ----
+  // abstain(식별 불가)과 별개로, 정상 화질의 단일 채널에도 항상 적용한다.
+  const singleChannelConditional = abstain ? false : !!(ctx && ctx.singleChannel === true);
+  const conditionalNote = singleChannelConditional ? SINGLE_CHANNEL_NOTE : '';
+
   return {
-    summary: cleanText(raw.summary, 400) || '요약을 생성하지 못했습니다.',
-    faultA: a,
-    faultB: b,
-    confidence: confidenceMap[cleanText(raw.confidence, 20)] || '보통',
-    contactStatus: contactMap[cleanText(raw.contactStatus, 20)] || '미확인',
-    sameIncidentCheck: { verdict, note: cleanText(sic.note, 300) },
-    accidentType: cleanText(raw.accidentType, 120) || '미분류',
-    timeline,
-    keyEvidence: strList(raw.keyEvidence, 10, 400),
-    legalBasis: strList(raw.legalBasis, 8, 400),
+    summary: cleanText(raw.summary, 400) || (abstain ? '식별 불가 (판독 보류)' : '요약을 생성하지 못했습니다.'),
+    faultA: abstain ? null : a,
+    faultB: abstain ? null : b,
+    abstain: abstain === true,
+    faultRatioWithheld: abstain === true,
+    ratioA: abstain ? null : a,
+    ratioB: abstain ? null : b,
+    abstainReason,
+    requiredMaterials,
+    singleChannelConditional,
+    conditionalNote,
+    confidence: abstain ? '낮음' : (confidenceMap[cleanText(raw.confidence, 20)] || '보통'),
+    contactStatus: abstain ? '미확인' : (contactMap[cleanText(raw.contactStatus, 20)] || '미확인'),
+    sameIncidentCheck: abstain ? { verdict: '확인 불가', note: '' } : { verdict, note: cleanText(sic.note, 300) },
+    accidentType: abstain ? '식별 불가 (판독 보류)' : (cleanText(raw.accidentType, 120) || '미분류'),
+    timeline: abstain ? [] : timeline,
+    keyEvidence: abstain ? [] : strList(raw.keyEvidence, 10, 400),
+    legalBasis: abstain ? [] : strList(raw.legalBasis, 8, 400),
     unverifiedPoints: strList(raw.unverifiedPoints, 12, 400),
-    expertChecklist: strList(raw.expertChecklist, 10, 400),
-    isMultiVehicle,
-    multiVehicleNote: isMultiVehicle ? multiNote : '',
-    evidencePreservation: evidenceList,
-    physicalDamageAnalysis: damageList,
-    opticalLimitations: opticalList,
-    investigationGuidance: investigationList,
-    speedDistanceNote: cleanText(raw.speedDistanceNote, 600),
-    recommendedForensicTools,
-    faultBasis,
-    highwayReview,
-    majorityFaultCheck,
-    pedestrianAvoidability,
-    twoWheelOrPmReview
+    expertChecklist: abstain ? [] : strList(raw.expertChecklist, 10, 400),
+    isMultiVehicle: abstain ? false : isMultiVehicle,
+    multiVehicleNote: (!abstain && isMultiVehicle) ? multiNote : '',
+    evidencePreservation: abstain ? [] : evidenceList,
+    physicalDamageAnalysis: abstain ? [] : damageList,
+    opticalLimitations: abstain ? [] : opticalList,
+    investigationGuidance: abstain ? [] : investigationList,
+    speedDistanceNote: abstain ? '' : cleanText(raw.speedDistanceNote, 600),
+    recommendedForensicTools: abstain ? [] : recommendedForensicTools,
+    faultBasis: abstain ? '' : faultBasis,
+    highwayReview: abstain
+      ? { isHighwayCase: false, facilityType: '', laneAssignmentNote: '', shoulderAndStopNote: '', secondaryCollisionNote: '', obstacleOrDefectNote: '', weatherOrTunnelNote: '', pedestrianEntryNote: '', tollgateAndBusLaneNote: '' }
+      : highwayReview,
+    majorityFaultCheck: abstain
+      ? { hasAnyFlag: false, confirmedItems: [], unconfirmedItems: [], legalStatusNote: '' }
+      : majorityFaultCheck,
+    pedestrianAvoidability: abstain
+      ? { isPedestrianCase: false, sightlineObstruction: '', predictability: '', avoidability: '', forceMajeureNote: '' }
+      : pedestrianAvoidability,
+    twoWheelOrPmReview: abstain
+      ? { isTwoWheelOrPmCase: false, targetType: '', laneAndPositionViolation: '', safetyAndEquipmentNote: '', avoidabilityAndFaultNote: '' }
+      : twoWheelOrPmReview
   };
 }
 
@@ -1042,7 +1100,7 @@ module.exports = async function handler(req, res) {
     return json(res, 502, { ok: false, error: 'AI 응답을 분석서 형식으로 읽지 못했습니다. 다시 시도해 주세요.', attempts, dailyLimit: DAILY_LIMIT, remainingToday: q.remaining });
   }
 
-  const report = normalizeReport(raw, { photos: photos.length });
+  const report = normalizeReport(raw, { photos: photos.length, singleChannel: channels.length === 1 && channels[0].role === 'A' });
   const usedModel = (result.body && result.body.modelVersion) ? String(result.body.modelVersion) : '';
   const usage = (result.body && result.body.usageMetadata) || {};
 
@@ -1067,6 +1125,7 @@ module.exports = async function handler(req, res) {
       channelSummary: channelSummaryText(channels),
       channels: channels.map(c => ({ role: c.role, angle: c.angle, primary: !!c.primary, frames: c.frames.length })),
       videoChannels: channels.length,
+      singleChannelConditional: report.singleChannelConditional,
       droppedChannels: droppedChannels,
       invalidChannels: invalidChannels,
       usage: {
