@@ -584,10 +584,16 @@
   /* ===== AI 자동 판독 (장면 추출 · 진행 · 분석서) ===== */
   .ai-card { border: 1.5px solid var(--navy); }
   .ai-strip-head {
-    display: none; align-items: center; justify-content: space-between; gap: 8px;
+    display: none; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     margin-top: 10px; font-size: 12px; color: var(--muted);
   }
   .ai-strip-head b { color: var(--text); }
+  .ai-strip-head .ai-impact-badge {
+    order: 5; flex: 0 0 100%; margin-top: 2px; padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; line-height: 1.5; text-align: center; word-break: keep-all;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .ai-strip-head .ai-impact-badge.peak { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
   .ai-strip-head .ai-range-txt { font-family: 'JetBrains Mono', monospace; font-size: 11px; text-align: right; }
   .ai-strip-head .ai-range-txt.ai-status-txt { font-family: inherit; font-size: 12px; color: var(--text); line-height: 1.4; word-break: keep-all; max-width: 72%; }
   .ai-strip { display: flex; gap: 6px; overflow-x: auto; margin-top: 6px; padding-bottom: 4px; max-width: 100%; }
@@ -942,7 +948,8 @@
     <div class="card" id="uploadCard">
       <div class="sec-title">1. 블랙박스 영상 · 현장 사진 올리기 <span class="step">STEP 01</span></div>
       <p class="upload-context" id="uploadContextText">교통사고 현장의 A·B차량 블랙박스와 현장·파손 사진을 올려 주세요.</p>
-      <p class="upload-single-note" id="uploadSingleNote">💡 <b>1대(A 또는 B 한쪽) 영상만 있어도</b> 바로 AI 1차 분석이 가능합니다. 양쪽 영상이 있으면 정밀도가 더 높아집니다.</p>
+      <p class="upload-single-note" id="uploadSingleNote">💡 <b>1대(A·B·목격/CCTV)만 있어도 바로 분석 가능</b> · 양쪽 다 있으면 정밀도 상승 · 3대 이상 다중 추돌도 판단</p>
+      <p class="upload-help" id="uploadPickerTip" style="margin:4px 0 0;">📱 휴대폰 선택 화면에 사진이 함께 보이면 상단의 <b>동영상(영상)</b> 탭을 고르세요. AVI 원본은 <b>파일</b> 앱에서 선택하면 됩니다.</p>
       <div style="display:grid; gap:12px; grid-template-columns:minmax(0,1fr);">
         <div>
           <label class="field-label" style="margin-top:0; color:#1d4ed8;">A차량 (본인·기준 차량) 블랙박스</label>
@@ -953,9 +960,9 @@
               <span class="up-sub">내 차량 · 버튼을 눌러 영상 파일 선택</span>
             </span>
             <span class="up-go">선택</span>
-            <input id="mediaInputA" type="file" accept="video/*,image/*" multiple>
+            <input id="mediaInputA" type="file" accept="video/*" multiple>
           </label>
-          <div class="upload-help">MP4·MOV·AVI 영상(사진도 가능) · AVI 블랙박스 원본은 자동 변환 · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
+          <div class="upload-help">MP4·MOV·AVI 영상 · AVI 블랙박스 원본은 자동 변환 · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
           <div class="angle-row">
             <span class="angle-cap">촬영 각도</span>
             <div class="angle-chips" id="angleChipsA" role="radiogroup" aria-label="A차량 주 영상 촬영 각도"></div>
@@ -993,9 +1000,9 @@
               <span class="up-sub">상대 차량 · 블랙박스·CCTV 영상 — 없으면 건너뛰어도 됩니다</span>
             </span>
             <span class="up-go">선택</span>
-            <input id="mediaInputB" type="file" accept="video/*,image/*" multiple>
+            <input id="mediaInputB" type="file" accept="video/*" multiple>
           </label>
-          <div class="upload-help">1대 영상만 있어도 분석 가능 · 양쪽 다 있으면 정밀도 상승<br>MP4·MOV·AVI 영상(사진도 가능) · AVI 블랙박스 원본은 자동 변환 · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
+          <div class="upload-help">MP4·MOV·AVI 영상 · AVI 블랙박스 원본은 자동 변환 · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
           <div class="angle-row">
             <span class="angle-cap">촬영 각도</span>
             <div class="angle-chips" id="angleChipsB" role="radiogroup" aria-label="B차량 주 영상 촬영 각도"></div>
@@ -1033,9 +1040,9 @@
               <span class="up-sub">당사자 블랙박스가 없을 때 · 제3자 전/후방 블랙박스·매장/도로 CCTV (1개만 있어도 분석 가능)</span>
             </span>
             <span class="up-go">선택</span>
-            <input id="mediaInputW" type="file" accept="video/*,image/*" multiple>
+            <input id="mediaInputW" type="file" accept="video/*" multiple>
           </label>
-          <div class="upload-help">MP4·MOV·AVI 영상(사진도 가능) · AVI 블랙박스 원본은 자동 변환 · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
+          <div class="upload-help">MP4·MOV·AVI 영상 · AVI 블랙박스 원본은 자동 변환 · 기기 안에서만 임시 확인, 외부 전송 안 함</div>
           <div class="angle-row">
             <span class="angle-cap">촬영 각도</span>
             <div class="angle-chips" id="angleChipsW" role="radiogroup" aria-label="목격 차량·CCTV 주 영상 촬영 각도"></div>
@@ -1178,8 +1185,7 @@
       <!-- ===== AI 자동 판독 ===== -->
       <div class="card ai-card" id="aiCard">
         <div class="sec-title">3. AI 자동 판독 · 분석서 생성 <span class="step">STEP 03</span></div>
-        <p class="summary-help">A·B 블랙박스 영상에서 사고 순간 장면을 기기 안에서 자동으로 뽑아, AI가 과실비율과 분석서를 작성합니다. 영상 원본은 휴대폰·PC 밖으로 나가지 않고, 추출된 장면 사진만 판독 서버로 전송됩니다.</p>
-        <p class="ai-single-note">✅ <b>1대(A 또는 B 한쪽) 영상만 있어도</b> 바로 AI 1차 분석이 가능합니다. 양쪽 영상이 있으면 정밀도가 더 높아집니다. 당사자 블랙박스가 없어도 <b>목격 차량·CCTV 영상</b>만으로 분석할 수 있습니다. 3대 이상 다중 추돌 정황도 함께 판단합니다.</p>
+        <p class="summary-help">1번에서 올린 영상 장면으로 AI가 과실비율과 분석서를 작성합니다.</p>
 
         <div id="aiRangeBox" style="display:none; margin-top:10px;">
           <label class="field-label" style="margin-top:0;">사고 순간 구간 조정 (선택) — 기본은 영상 전체</label>
@@ -3452,6 +3458,173 @@ function chRange(ch) {
   return { start: 0, end: dur };
 }
 
+/* ===== 충돌·흔들림 피크 자동 감지 + 집중 키프레임 배치 (100% 브라우저 내, 외부 전송 0바이트) =====
+ * 1패스: 구간을 약 0.5초 간격(최대 48프레임, 96×54 흑백)으로 훑어 인접 프레임 간
+ *   MAD(전체 밝기 변화) + 중앙부 밝기 변화 + 중앙부 에지 변화량을 합산한 스코어를 만든다.
+ * 피크: 전체 중위값 대비 뚜렷한 상위 피크 1개(시작·끝 1.0초 여유)를 고른다.
+ * 2패스: 배경 균등 프레임 + 피크 앞뒤 촘촘 한 프레임을 섞은 하이브리드 타임스탬프.
+ * 스캔 시간이 예산(2.5초)을 넘거나 오류가 나면 null → 호출부가 기존 균등 추출로 폴백. */
+const AI_IMPACT_SCAN = {
+  step: 0.5, maxSamples: 48, w: 96, h: 54,
+  budgetMs: 2500, minSpan: 3.0, edgeMargin: 1.0,
+  absFloor: 0.02, ratioMin: 2.0, seekTimeoutMs: 1500
+};
+
+// 브라우저 <canvas>로 영상 프레임을 96×54 흑백 픽셀 배열(Uint8ClampedArray)로 뽑는다.
+function aiGrabGray(video, w, h) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(video, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const g = new Uint8ClampedArray(w * h);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) {
+    g[i] = (d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114) | 0;
+  }
+  return g;
+}
+
+function aiImpactScore(prev, cur, w, h) {
+  const n = w * h;
+  if (!prev || !cur || prev.length !== n || cur.length !== n) return 0;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += Math.abs(cur[i] - prev[i]);
+  const mad = sum / n / 255;
+  const x0 = Math.max(1, Math.floor(w * 0.25)), x1 = Math.min(w - 1, Math.ceil(w * 0.75));
+  const y0 = Math.max(1, Math.floor(h * 0.25)), y1 = Math.min(h - 1, Math.ceil(h * 0.75));
+  let csum = 0, gsum = 0, cnt = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = y * w + x;
+      csum += Math.abs(cur[i] - prev[i]);
+      const gp = Math.abs(prev[i + 1] - prev[i - 1]) + Math.abs(prev[i + w] - prev[i - w]);
+      const gc = Math.abs(cur[i + 1] - cur[i - 1]) + Math.abs(cur[i + w] - cur[i - w]);
+      gsum += Math.abs(gc - gp);
+      cnt++;
+    }
+  }
+  const cmad = cnt ? csum / cnt / 255 : 0;
+  const gdiff = cnt ? gsum / cnt / 510 : 0;
+  return (mad + 1.2 * cmad + 0.6 * gdiff) / 2.8;
+}
+
+// 스코어 배열에서 중위값 대비 뚜렷한 단일 피크(시작·끝 여유 1.0초)를 고른다. 평탄하면 null.
+function aiImpactPickPeak(scores, times, start, end) {
+  if (!scores || !times || scores.length < 4) return null;
+  const sorted = scores.slice().sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  let best = -1, bestI = -1;
+  for (let i = 0; i < scores.length; i++) {
+    const t = times[i];
+    if (t < start + AI_IMPACT_SCAN.edgeMargin || t > end - AI_IMPACT_SCAN.edgeMargin) continue;
+    if (scores[i] > best) { best = scores[i]; bestI = i; }
+  }
+  if (bestI < 0) return null;
+  if (!isFinite(best) || best < AI_IMPACT_SCAN.absFloor) return null;
+  if (best < Math.max(median * AI_IMPACT_SCAN.ratioMin, median + AI_IMPACT_SCAN.absFloor)) return null;
+  return { peakTime: times[bestI], peakScore: best, median: median, index: bestI };
+}
+
+async function aiSeekFast(video, t) {
+  return new Promise(resolve => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      video.removeEventListener('seeked', done);
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, AI_IMPACT_SCAN.seekTimeoutMs);
+    video.addEventListener('seeked', done);
+    try { video.currentTime = t; } catch (e) { done(); }
+  });
+}
+
+async function detectImpactCandidates(video, start, end, opts) {
+  opts = opts || {};
+  const w = AI_IMPACT_SCAN.w, h = AI_IMPACT_SCAN.h;
+  const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  const now = () => ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
+  const budgetMs = opts.budgetMs || AI_IMPACT_SCAN.budgetMs;
+  const span = end - start;
+  if (!video || !(span >= AI_IMPACT_SCAN.minSpan)) return null;
+  const step = Math.max(AI_IMPACT_SCAN.step, span / AI_IMPACT_SCAN.maxSamples);
+  const n = Math.min(AI_IMPACT_SCAN.maxSamples, Math.floor(span / step) + 1);
+  if (n < 5) return null;
+  const times = [], grays = [];
+  for (let i = 0; i < n; i++) {
+    if (now() - t0 > budgetMs) return null;
+    const t = Math.min(end - 0.05, start + i * step);
+    if (opts.sample) await opts.sample(t, i);
+    else if (opts.seek) await opts.seek(video, t);
+    else await aiSeekFast(video, t);
+    if (now() - t0 > budgetMs) return null;
+    let g;
+    try { g = opts.sample ? await opts.grab(t, i) : aiGrabGray(video, w, h); } catch (e) { return null; }
+    if (!g) return null;
+    times.push(t); grays.push(g);
+  }
+  if (now() - t0 > budgetMs) return null;
+  const scores = [], scoreTimes = [];
+  for (let i = 1; i < grays.length; i++) {
+    scores.push(aiImpactScore(grays[i - 1], grays[i], w, h));
+    scoreTimes.push(times[i]);
+  }
+  const peak = aiImpactPickPeak(scores, scoreTimes, start, end);
+  if (!peak) return null;
+  peak.samples = grays.length;
+  peak.elapsedMs = Math.round(now() - t0);
+  return peak;
+}
+
+// 피크 주변 오프셋(가까운 순): 10장 → 6개(피크-2.0,-1.0,-0.5,0,+0.5,+1.5), 6장 → 4개
+function aiImpactPeakOffsets(count) {
+  const all = [0, -0.5, 0.5, -1.0, 1.5, -2.0];
+  const k = Math.max(1, Math.min(all.length, Math.round(count * 0.6)));
+  return all.slice(0, k).sort((a, b) => a - b);
+}
+
+// 하이브리드 타임스탬프: 배경 균등 + 피크 주변 촘촘 → 클램프·중복 제거 후 오름차순
+function aiImpactTimestamps(peakT, start, end, count) {
+  count = Math.max(2, count | 0);
+  const s = Math.max(0, start), e = Math.max(s + 0.1, end);
+  const lo = s, hi = Math.max(s, e - 0.05);
+  const offs = aiImpactPeakOffsets(count);
+  const bgCount = Math.max(1, count - offs.length);
+  const raw = [];
+  for (let i = 0; i < bgCount; i++) {
+    const f = bgCount === 1 ? 0.5 : i / (bgCount - 1);
+    raw.push(s + (e - s) * f);
+  }
+  offs.forEach(o => raw.push(peakT + o));
+  const rounded = raw.map(t => Math.round(Math.min(hi, Math.max(lo, t)) * 10) / 10).sort((a, b) => a - b);
+  const out = [];
+  rounded.forEach(t => { if (!out.length || t - out[out.length - 1] >= 0.1) out.push(t); });
+  return out;
+}
+
+// 영상이 1~2개일 때(장면 10장·6장)만 자동 감지 실행 — 3개 이상은 장면이 2~4장뿐이라 균등 추출이 적합
+function aiImpactEligible(ch, count) {
+  if (!ch || !ch.isVideo) return false;
+  if (count < 2) return false;
+  if (aiChannelCount() > 2) return false;
+  return true;
+}
+
+function aiSetImpactBadge(ch, text, isPeak) {
+  ch.impactBadge = text || '';
+  const d = chDom(ch);
+  if (!d.head) return;
+  let b = d.head.querySelector('.ai-impact-badge');
+  if (!text) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('span'); b.className = 'ai-impact-badge'; d.head.appendChild(b); }
+  b.textContent = text;
+  b.classList.toggle('peak', !!isPeak);
+}
+
 async function extractAiFrames(ch) {
   const vid = ch.videoEl;
   if (!ch.isVideo || !ch.url || !vid || aiGetChannel(ch.id) !== ch) return;
@@ -3466,12 +3639,33 @@ async function extractAiFrames(ch) {
   const span = Math.max(0.1, end - start);
   const cap = aiFrameCapFor(ch.id);
   const count = Math.max(1, Math.min(cap, Math.max(4, Math.round(span / 1.2) + 2)));
+  aiSetImpactBadge(ch, '');
   setAiStripNote(ch, '장면 추출 중…');
   try { vid.pause(); } catch (e) {}
+
+  // 1) 충돌·흔들림 피크 자동 감지(실패·예산 초과·평탄한 영상 → null → 기존 균등 추출)
+  let impact = null;
+  if (aiImpactEligible(ch, count)) {
+    aiSetStripStatus(ch, '충돌·흔들림 자동 감지 중…');
+    try { impact = await detectImpactCandidates(vid, start, end); } catch (e) { impact = null; }
+    if (ch.gen !== gen || aiGetChannel(ch.id) !== ch) return;
+  }
+
+  // 2) 타임스탬프 배치: 피크가 뚜렷하면 하이브리드(배경 균등 + 피크 주변 촘촘), 아니면 기존 균등
+  let times;
+  if (impact && impact.peakTime != null) {
+    times = aiImpactTimestamps(impact.peakTime, start, end, count);
+    if (!times.length) times = null;
+  }
+  if (!times) {
+    times = [];
+    for (let i = 0; i < count; i++) times.push(count === 1 ? start : start + (span * i / (count - 1)));
+  }
+
+  setAiStripNote(ch, '장면 추출 중…');
   const frames = [];
-  for (let i = 0; i < count; i++) {
-    const t = count === 1 ? start : start + (span * i / (count - 1));
-    const tt = Math.min(Math.max(start, end - 0.05), Math.max(start, t));
+  for (let i = 0; i < times.length; i++) {
+    const tt = Math.min(Math.max(start, end - 0.05), Math.max(start, times[i]));
     await aiSeek(vid, tt);
     if (ch.gen !== gen || aiGetChannel(ch.id) !== ch) return;
     let dataUrl = '';
@@ -3481,7 +3675,13 @@ async function extractAiFrames(ch) {
   if (ch.gen !== gen || aiGetChannel(ch.id) !== ch) return;
   try { vid.currentTime = start; } catch (e) {}
   ch.frames = frames;
+  ch.impactInfo = impact ? { peakTime: impact.peakTime, peakScore: impact.peakScore, median: impact.median, samples: impact.samples } : { peakTime: null };
   renderAiStrip(ch, aiFmtTs(start) + ' ~ ' + aiFmtTs(end));
+  if (impact && impact.peakTime != null) {
+    aiSetImpactBadge(ch, '🎯 자동 감지: ' + aiFmtTs(impact.peakTime) + ' 부근 흔들림 집중 추출', true);
+  } else {
+    aiSetImpactBadge(ch, '균등 구간 추출', false);
+  }
   renderChannelSummary();
 }
 
@@ -3852,7 +4052,8 @@ async function runAiAnalysis() {
     AI_STATE.evidence = aiEvidenceFromPayload(payload);
     renderAiReport(data.report, AI_STATE.meta, AI_STATE.evidence);
     saveAiReportHistory(data.report, AI_STATE.meta, AI_STATE.evidence);
-    showToast(abstainRes ? '식별 불가 · 판독 보류 — 원본 MP4/AVI 파일을 올려 주세요.' : (ownerRun ? 'AI 1차 분석서가 생성되었습니다. (관리자 테스트 모드)' : 'AI 1차 분석서가 생성되었습니다. (오늘 ' + AI_STATE.remaining + '회 남음)'));
+    const abstainGuide = abstainRes ? aiAbstainGuide(aiAbstainReason(data.report)) : null;
+    showToast(abstainRes ? ('식별 불가 · 판독 보류 — ' + (abstainGuide.source ? '원본 MP4/AVI 파일을 올려 주세요.' : '사고 순간 구간을 좁히거나 추가 채널·사진을 올려 주세요.')) : (ownerRun ? 'AI 1차 분석서가 생성되었습니다. (관리자 테스트 모드)' : 'AI 1차 분석서가 생성되었습니다. (오늘 ' + AI_STATE.remaining + '회 남음)'));
   } catch (err) {
     if (err && err.code === 'DAILY_LIMIT_REACHED') {
       // 하루 5회 한도 도달: 한도 안내 카드 + 교통사고감정사 배영근 전화 상담 버튼 표시
@@ -4110,12 +4311,33 @@ function aiAbstainMaterials(r) {
     .filter(x => typeof x === 'string' && x.trim()).slice(0, 6);
 }
 
+// 판독 보류 안내 문구를 사유 맥락에 맞춰 분기한다.
+//  · 재촬영·LCD·야간·저조도·화질·흔들림 등 "원본 화질 문제" → 원본 MP4/AVI 요청
+//  · 그 외(충돌 순간 미포착·정황 없음 등 원본은 멀정하나 순간이 빠진 경우) → 구간 좁히기·추가 채널·파손 사진 요청
+const AI_ABSTAIN_SOURCE_RE = /재촬영|LCD|베젤|화질|저조도|야간|빛\s*번짐|역광|흔들림|모아레/i;
+function aiAbstainGuide(reason) {
+  const source = AI_ABSTAIN_SOURCE_RE.test(String(reason || ''));
+  if (source) {
+    return {
+      source: true,
+      html: '📁 <b>원본 MP4/AVI 파일을 올려 주세요.</b> 재촬영본이 아닌 원본 영상이 있어야 판독할 수 있습니다.',
+      text: '원본 MP4/AVI 파일을 올려 주세요. 재촬영본이 아닌 원본 영상이 있어야 판독할 수 있습니다.'
+    };
+  }
+  return {
+    source: false,
+    html: '📁 <b>사고 직전~직후 구간으로 슬라이더를 좁히거나 추가 채널·파손 사진을 함께 올려 주세요.</b>',
+    text: '사고 직전~직후 구간으로 슬라이더를 좁히거나 추가 채널·파손 사진을 함께 올려 주세요.'
+  };
+}
+
 function aiAbstainBoxHtml(reason, materials) {
+  const guide = aiAbstainGuide(reason);
   return '<div class="ai-abstain-box" id="aiAbstainBox" role="status">' +
     '<div class="ai-abstain-badge">식별 불가 · 판독 보류</div>' +
     '<div class="ai-abstain-title">과실비율 미산정</div>' +
     '<p class="ai-abstain-reason">' + escHtml(reason) + '</p>' +
-    '<p class="ai-abstain-guide">📁 <b>원본 MP4/AVI 파일을 올려 주세요.</b> 재촬영본이 아닌 원본 영상이 있어야 판독할 수 있습니다.</p>' +
+    '<p class="ai-abstain-guide">' + guide.html + '</p>' +
     (materials.length
       ? '<div class="ai-abstain-mats"><b>추가 확보 자료</b><ul>' + materials.map(x => '<li>' + escHtml(x) + '</li>').join('') + '</ul></div>'
       : '') +
@@ -4284,7 +4506,7 @@ function buildAiAbstainText(r, meta) {
   lines.push('');
   lines.push('[식별 불가 · 판독 보류 — 과실비율 미산정]');
   lines.push('사유: ' + aiAbstainReason(r));
-  lines.push('안내: 원본 MP4/AVI 파일을 올려 주세요. 재촬영본이 아닌 원본 영상이 있어야 판독할 수 있습니다.');
+  lines.push('안내: ' + aiAbstainGuide(aiAbstainReason(r)).text);
   const mats = aiAbstainMaterials(r);
   if (mats.length) {
     lines.push('');
