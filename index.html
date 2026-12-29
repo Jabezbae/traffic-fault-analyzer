@@ -462,6 +462,14 @@
     font-size: 11.5px; color: var(--muted);
     margin: 6px 2px 0; line-height: 1.45;
   }
+  .upload-help.avi-time-tip {
+    margin: 6px 2px 0; padding: 6px 9px; border-radius: 8px;
+    background: #fffbeb; border: 1px solid #fcd34d; color: #92400e;
+    font-weight: 600; word-break: keep-all;
+  }
+  @media (prefers-color-scheme: dark) {
+    .upload-help.avi-time-tip { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.45); color: #fcd34d; }
+  }
   .attach-status {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     margin-top: 8px; padding: 9px 11px;
@@ -1023,6 +1031,7 @@
       <p class="upload-context" id="uploadContextText">교통사고 현장의 A·B차량 블랙박스와 현장·파손 사진을 올려 주세요.</p>
       <p class="upload-single-note" id="uploadSingleNote">💡 <b>1대(A·B·목격/CCTV)만 있어도 바로 분석 가능</b> · 양쪽 다 있으면 정밀도 상승 · 3대 이상 다중 추돌도 판단</p>
       <p class="upload-help" id="uploadPickerTip" style="margin:4px 0 0;">📱 휴대폰 선택 화면에 사진이 함께 보이면 상단의 <b>동영상(영상)</b> 탭을 고르세요. AVI 원본은 <b>파일</b> 앱에서 선택하면 됩니다.</p>
+      <p class="upload-help avi-time-tip" id="uploadAviTip">※ AVI 원본 파일은 변환·핵심 장면 추출에 시간이 다소 걸릴 수 있어요 (MP4·MOV는 즉시 추출).</p>
       <div style="display:grid; gap:12px; grid-template-columns:minmax(0,1fr);">
         <div>
           <label class="field-label" style="margin-top:0; color:#1d4ed8;">A차량 (본인·기준 차량) 블랙박스</label>
@@ -2796,10 +2805,10 @@ function aiGetFFmpeg(onStatus) {
       const base = AI_FF_CDNS[i];
       let ff = null;
       try {
-        if (onStatus) onStatus('블랙박스 원본 자동 변환 엔진 준비 중… (' + (i + 1) + '/' + AI_FF_CDNS.length + ' · 최초 1회만 내려받습니다)');
+        if (onStatus) onStatus('① 변환 엔진 준비 중… (' + (i + 1) + '/' + AI_FF_CDNS.length + ' · 최초 1회만 내려받습니다)');
         if (!window.FFmpegWASM) await aiLoadScriptTag(base + AI_FF_WRAPPER);
         const workerUrl = await aiFetchBlobUrl(base + AI_FF_WORKER, 'text/javascript');
-        if (onStatus) onStatus('블랙박스 원본 자동 변환 엔진 준비 중… (약 31MB 최초 1회 내려받기)');
+        if (onStatus) onStatus('① 변환 엔진 준비 중… (약 31MB 최초 1회 내려받기)');
         ff = new window.FFmpegWASM.FFmpeg();
         let timer = 0;
         await Promise.race([
@@ -2881,6 +2890,58 @@ function aiConvertErrorText(err) {
   if (code === 'NO_FRAMES') return '영상 파일을 재생하지 못했어요 — 이 코덱은 앱에서 변환할 수 없어요(코덱 미지원). 블랙박스에서 MP4로 내보낸 파일을 올려 주세요.';
   return '영상 파일을 재생하지 못했어요 — 파일 손상 또는 코덱 미지원일 수 있어요. 블랙박스 원본 SD카드에서 다시 복사하거나, 블랙박스에서 MP4로 내보낸 파일을 올려 주세요.';
 }
+function aiNowMs() {
+  return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+}
+// ⚡ 고속 직행 스틸샷 추출: MP4 통째 리먹싱 복사본을 만들지 않고, WORKERFS에 마운트된 원본(.AVI 등)에서
+//    필요한 핵심 장면만 직접 뽑아 PNG → JPEG(가로 960px)로 변환한다.
+//    ① 기본은 키프레임 직행(-ss 지점 이후 첫 키프레임 1장만 -skip_frame nokey로 디코딩) — GOP 앞부분을 통째로
+//       디코딩하지 않아 장당 수십 ms. 표시 시각은 showinfo의 실제 pts로 계산해 원본과 어음이 없는다.
+//    ② 그 지점 뒤에 키프레임이 없으면 기존 -ss 정밀 탐색(정확한 t)으로 1장 보완한다.
+//    (100MB급 파일도 파일 크기와 무관하게 장면 수만큼만 디코딩 — 메모리 2배·이중 작업 제거)
+async function aiFFDirectStills(ff, inPath, outDir, duration, count, opts, logs) {
+  const frames = [];
+  for (let i = 0; i < count; i++) {
+    if (opts.cancelled && opts.cancelled()) return frames;
+    const t = duration > 0 ? Math.min(Math.max(0, duration - 0.05), (duration * (i + 0.5)) / count) : i;
+    const outFile = outDir + '/d_' + i + '.png';
+    // ① 키프레임 직행(고속)
+    const logStart = logs.length;
+    let code = -1;
+    try {
+      code = await ff.exec(['-hide_banner', '-nostdin', '-loglevel', 'info', '-ss', t.toFixed(3), '-skip_frame', 'nokey', '-i', inPath, '-frames:v', '1', '-an', '-vf', "showinfo,scale='min(960,iw)':-2", '-c:v', 'png', outFile]);
+    } catch (e) { logs.push('direct keyframe exec error: ' + e); }
+    let png = null;
+    if (code === 0) { try { png = await ff.readFile(outFile, 'binary'); } catch (e) {} }
+    try { await ff.deleteFile(outFile); } catch (e) {}
+    let actual = null;
+    if (png && png.length) {
+      // 입력 -ss는 타임스탬프를 t만큼 당기므로 showinfo의 pts_time + t = 원본 절대 시각
+      for (let k = logStart; k < logs.length; k++) {
+        const m = /Parsed_showinfo.*pts_time:(-?[0-9.]+)/.exec(String(logs[k]));
+        if (m) { actual = t + parseFloat(m[1]); break; }
+      }
+    }
+    // ② 그 지점 이후에 키프레임이 없거나 디코딩 실패 → -ss 정밀 탐색으로 1장 보완
+    if (!png || !png.length) {
+      code = -1;
+      try {
+        code = await ff.exec(['-hide_banner', '-nostdin', '-loglevel', 'error', '-ss', t.toFixed(3), '-i', inPath, '-frames:v', '1', '-an', '-vf', "scale='min(960,iw)':-2", '-c:v', 'png', outFile]);
+      } catch (e) { logs.push('direct frame exec error: ' + e); }
+      if (code !== 0) continue;
+      try { png = await ff.readFile(outFile, 'binary'); } catch (e) {}
+      try { await ff.deleteFile(outFile); } catch (e) {}
+      if (!png || !png.length) continue;
+      actual = t;
+    }
+    if (actual == null) actual = t;
+    const tt = Math.max(0, Math.min(duration, actual));
+    if (frames.length && Math.abs(tt - frames[frames.length - 1].t) < 0.05) continue; // 같은 키프레임 중복 방지
+    const jpg = await aiReencode(aiBytesToDataUrl(png, 'image/png'), AI_MAX_WIDTH, AI_JPEG_QUALITY);
+    if (jpg && jpg.length > 500) frames.push({ timestamp: aiFmtTs(tt), t: tt, dataUrl: jpg });
+  }
+  return frames;
+}
 async function aiFFmpegJob(ff, file, opts) {
   opts = opts || {};
   const id = ++AI_FF.seq;
@@ -2901,6 +2962,28 @@ async function aiFFmpegJob(ff, file, opts) {
     await ff.mount('WORKERFS', { blobs: [{ name: inName, data: file }] }, inDir);
     mounted = true;
     ff.on('log', onLog);
+    // ⚡ 0단계(고속 직행): .AVI 원본을 MP4로 통째 복사(리먹싱)하지 않고 핵심 장면만 바로 추출한다.
+    //    헤더만 읽어 길이를 확인(디코딩 없음·수십 ms)한 뒤 -ss 탐색으로 10장 안팎만 뽑는다.
+    //    0장이거나 너무 적게 나오면(코덱 특이·인덱스 손상 등) 아래 기존 [MP4 리먹싱 → 장면 이미지] 경로로 자동 우회한다.
+    if (opts.direct) {
+      // -loglevel info 명시: 앞선 실행의 -loglevel error가 이 ffmpeg 인스턴스에 남아 있어도 헤더(Duration)를 반드시 읽게 한다.
+      try { await ff.exec(['-hide_banner', '-nostdin', '-loglevel', 'info', '-i', inPath]); } catch (e) { logs.push('probe exec error: ' + e); }
+      if (opts.cancelled && opts.cancelled()) return null;
+      if (!duration) duration = aiParseFFDuration(logs.join('\n'));
+      const dcap = Math.max(1, Math.min(AI_MAX_FRAMES, opts.cap || AI_MAX_FRAMES));
+      let dcount = duration > 0 ? Math.max(1, Math.min(dcap, Math.max(4, Math.round(duration / 1.2) + 2))) : dcap;
+      if (duration > 0 && duration < 1.5) dcount = 1;
+      if (duration > 0) {
+        const dt0 = aiNowMs();
+        let directFrames = [];
+        try { directFrames = await aiFFDirectStills(ff, inPath, outDir, duration, dcount, opts, logs); } catch (e) { logs.push('direct stills error: ' + e); }
+        if (opts.cancelled && opts.cancelled()) return null;
+        if (directFrames && directFrames.length >= Math.max(1, Math.ceil(dcount * 0.5))) {
+          return { kind: 'frames', frames: directFrames, duration, direct: true, elapsedMs: Math.round(aiNowMs() - dt0) };
+        }
+        logs.push('direct stills insufficient (' + (directFrames ? directFrames.length : 0) + '/' + dcount + ') → MP4 remux fallback');
+      }
+    }
     if (!opts.framesOnly) {
       // 1단계: 재인코딩 없는 무손실 리먹싱 (H.264 블랙박스 .AVI → 수 초)
       let code = -1;
@@ -3408,7 +3491,7 @@ function onAiMediaLoaded(ch, file, url) {
   if (aiIsVideoContainerUnsupported(file)) {
     // .AVI·.MKV 등 브라우저 <video>가 열지 못하는 컨테이너: 바로 자동 변환(지연 로드)으로 보낸다.
     const tag = '.' + (aiVideoExt(file) || 'video').toUpperCase();
-    aiSetStripStatus(ch, '블랙박스 원본(' + tag + ') 자동 변환 준비 중… (화면을 닫지 말아 주세요)');
+    aiSetStripStatus(ch, '① 변환 엔진 준비 중… (화면을 닫지 말아 주세요)');
     aiAutoConvertVideo(ch, file, gen, 'container');
     refreshAiFrameCaps(ch.id);
     return;
@@ -3460,6 +3543,16 @@ function aiStartNativeVideo(ch, gen) {
   }
 }
 
+function aiAutoConvertDoneText(n, startedAt) {
+  const sec = Math.max(0.1, (aiNowMs() - startedAt) / 1000);
+  return '③ 완료 (' + n + '장 · ' + sec.toFixed(1) + '초)';
+}
+function aiAppendAutoConvertDone(ch, doneTxt) {
+  const d = chDom(ch);
+  if (!d.range) return;
+  const base = String(d.range.textContent || '').replace(/\s*·?\s*③ 완료.*$/, '');
+  d.range.textContent = base + ' · ' + doneTxt;
+}
 function aiAutoConvertVideo(ch, file, gen, reason) {
   if (ch.gen !== gen || !file) return;
   if (ch.mode === 'converting' || ch.mode === 'frames' || ch.mode === 'error' || ch.convertedUrl) return;
@@ -3470,8 +3563,10 @@ function aiAutoConvertVideo(ch, file, gen, reason) {
   ch.frames = [];
   clearTimeout(ch.timer);
   const tag = '.' + (aiVideoExt(file) || 'video').toUpperCase();
-  aiSetStripStatus(ch, '블랙박스 원본(' + tag + ') 자동 변환 준비 중… (화면을 닫지 말아 주세요)');
-  showToast('블랙박스 원본(' + tag + ') 자동 변환 중… (화면을 닫지 말아 주세요)');
+  const typeName = tag.slice(1); // 'AVI' · 'MKV' …
+  const startedAt = aiNowMs();
+  aiSetStripStatus(ch, '① 변환 엔진 준비 중… (화면을 닫지 말아 주세요)');
+  showToast('블랙박스 원본(' + tag + ') ① 변환 엔진 준비 중… (화면을 닫지 말아 주세요)');
   showAiRanges();
   renderChannelSummary();
 
@@ -3481,9 +3576,12 @@ function aiAutoConvertVideo(ch, file, gen, reason) {
         if (ch.gen === gen && ch.mode === 'converting') aiSetStripStatus(ch, text + ' (화면을 닫지 말아 주세요)');
       });
       if (ch.gen !== gen || ch.mode !== 'converting') return;
-      aiSetStripStatus(ch, '블랙박스 원본(' + tag + ') 자동 변환 중… (화면을 닫지 말아 주세요)');
+      const direct = aiIsVideoContainerUnsupported(file);
+      aiSetStripStatus(ch, '② ' + typeName + ' 파일 변환·핵심 장면 추출 중 (시간이 다소 걸릴 수 있어요)…');
+      showToast('② ' + typeName + ' 파일 변환·핵심 장면 추출 중 (시간이 다소 걸릴 수 있어요)…');
       let res = await aiFFQueue(() => aiFFmpegJob(ff, file, {
         cap: aiFrameCapFor(ch.id),
+        direct: direct,
         cancelled: () => ch.gen !== gen || ch.mode !== 'converting'
       }));
       if (ch.gen !== gen || ch.mode !== 'converting' || !res) return;
@@ -3509,12 +3607,13 @@ function aiAutoConvertVideo(ch, file, gen, reason) {
           if (s && en && ch.duration) { s.max = ch.duration; s.value = 0; en.max = ch.duration; en.value = ch.duration; updateAiRange(ch.role); }
         }
         showAiRanges();
-        aiSetStripStatus(ch, 'MP4 자동 변환 완료 — 장면 추출 중…');
         await extractAiFrames(ch);
         if (ch.gen !== gen) return;
         if (ch.frames && ch.frames.length) {
           renderChannelSummary();
-          showToast('블랙박스 원본(' + tag + ')을 MP4로 자동 변환해 장면 ' + ch.frames.length + '장을 추출했어요.');
+          const doneTxt = aiAutoConvertDoneText(ch.frames.length, startedAt);
+          aiAppendAutoConvertDone(ch, doneTxt);
+          showToast(doneTxt + ' — 블랙박스 원본(' + tag + ')을 MP4로 자동 변환해 장면 ' + ch.frames.length + '장을 추출했어요.');
           return;
         }
         // 변환된 MP4에서 장면을 못 뽑으면 2단계(장면 이미지 직접 추출)로 폴백
@@ -3538,10 +3637,13 @@ function aiAutoConvertVideo(ch, file, gen, reason) {
           if (snap) snap.style.display = 'none';
         } else if (vid) { vid.style.display = 'none'; }
         const f0 = res.frames[0], fN = res.frames[res.frames.length - 1];
-        renderAiStrip(ch, aiFmtTs(f0.t || 0) + ' ~ ' + aiFmtTs(fN.t || 0) + ' · 장면 직접 추출');
+        const doneTxt = aiAutoConvertDoneText(res.frames.length, startedAt);
+        renderAiStrip(ch, aiFmtTs(f0.t || 0) + ' ~ ' + aiFmtTs(fN.t || 0) + ' · 장면 직접 추출 · ' + doneTxt);
         showAiRanges();
         renderChannelSummary();
-        showToast('이 코덱은 MP4로 바꿀 수 없어 장면 이미지 ' + res.frames.length + '장을 직접 추출했어요. AI 분석을 그대로 진행할 수 있어요.');
+        showToast(doneTxt + (res.direct
+          ? ' — ' + typeName + ' 원본에서 핵심 장면 ' + res.frames.length + '장을 바로 추출했어요. AI 분석을 그대로 진행할 수 있어요.'
+          : ' — 이 코덱은 MP4로 바꿀 수 없어 장면 이미지 ' + res.frames.length + '장을 직접 추출했어요. AI 분석을 그대로 진행할 수 있어요.'));
         return;
       }
       const err = new Error('no_frames');
@@ -3601,13 +3703,13 @@ function chRange(ch) {
 }
 
 /* ===== 충돌·흔들림 피크 자동 감지 + 집중 키프레임 배치 (100% 브라우저 내, 외부 전송 0바이트) =====
- * 1패스: 구간을 약 0.5초 간격(최대 48프레임, 96×54 흑백)으로 훑어 인접 프레임 간
+ * 1패스: 구간을 약 0.5초 간격(최대 24프레임, 96×54 흑백)으로 훑어 인접 프레임 간
  *   MAD(전체 밝기 변화) + 중앙부 밝기 변화 + 중앙부 에지 변화량을 합산한 스코어를 만든다.
  * 피크: 전체 중위값 대비 뚜렷한 상위 피크 1개(시작·끝 1.0초 여유)를 고른다.
  * 2패스: 배경 균등 프레임 + 피크 앞뒤 촘촘 한 프레임을 섞은 하이브리드 타임스탬프.
  * 스캔 시간이 예산(2.5초)을 넘거나 오류가 나면 null → 호출부가 기존 균등 추출로 폴백. */
 const AI_IMPACT_SCAN = {
-  step: 0.5, maxSamples: 48, w: 96, h: 54,
+  step: 0.5, maxSamples: 24, w: 96, h: 54,
   budgetMs: 2500, minSpan: 3.0, edgeMargin: 1.0,
   absFloor: 0.02, ratioMin: 2.0, seekTimeoutMs: 1500
 };
