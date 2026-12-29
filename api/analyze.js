@@ -27,16 +27,22 @@ const crypto = require('crypto');
  */
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-// 2026-12 기준 이 API 키에서 동작 확인된 최신 Flash-Lite 모델.
-// (gemini-2.5-flash 는 신규 사용자에게 제공 종료 안내가 내려오고, 일반 Flash 모델은 응답 지연이 커서 Lite 를 기본으로 쓴다.)
-const PRIMARY_MODEL = process.env.GEMINI_PRIMARY_MODEL || 'gemini-3.5-flash-lite';
-const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite';
+// 2026-12-29 상향: 프롬프트 규칙 29(후진 역돌 vs 전진 추돌 판별)와 함께, 비전 추론이 Flash-Lite 보다 강한
+// Gemini 3.8 Flash(안정 버전 · 'most intelligent Flash model')를 기본으로 쓴다.
+// (AI Studio 무료 등급 한도 확인: gemini-3.8-flash 5 RPM / 250K TPM / 20 RPD · gemini-3.5-flash-lite 15 RPM / 250K TPM / 500 RPD)
+// 상위 모델은 무료 등급 일일 한도가 20회로 적고 혼잡 시 503·429·타임아웃이 올 수 있어,
+// 실패하면 500 RPD 인 Gemini 3.5 Flash-Lite 로 자동 폴백한다.
+const PRIMARY_MODEL = process.env.GEMINI_PRIMARY_MODEL || 'gemini-3.8-flash';
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
 const MAX_BODY_CHARS = 4.2 * 1024 * 1024; // Vercel 4.5MB 요청 제한보다 조금 아래
 const MAX_FRAMES_PER_SIDE = 12;
 const MAX_VIDEO_CHANNELS = 5;        // A + B + 목격·CCTV(추가 채널 포함) 합계 영상 채널 상한
 const MAX_TOTAL_VIDEO_FRAMES = 12;   // 모든 영상 채널의 장면 합계 상한 (사진 제외)
 const MAX_PHOTOS = 4;
 const MODEL_TIMEOUT_MS = 48000;
+// 상위 모델 1차 호출이 혼잡으로 늘어질 때도 라이트 폴백이 Vercel 60초 안에 끝나도록 호출별 시간을 나눠 쓴다.
+const PRIMARY_TIMEOUT_MS = 36000;
+const TOTAL_ANALYSIS_BUDGET_MS = 55000;
 const ALLOWED_ANGLES = ['전방', '후방', '좌측', '우측', '페달', '기타'];
 // '페달' 각도는 A·B 당사자 차량 블랙박스 전용 — 목격 차량·CCTV(W)는 제3자 시점이라 페달 영상이 될 수 없다.
 const ALLOWED_ANGLES_BY_ROLE = {
@@ -475,6 +481,7 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint 
     '26. 12대 중과실·음주·무면허·뺑소니 점검(majorityFaultCheck): 모든 사고에 대해 영상·진술에서 확인되는 정황만 majorityFaultCheck에 적으세요. 구성: hasAnyFlag(확인되거나 의심되는 항목이 하나라도 있으면 true, 없으면 false), confirmedItems(영상·진술에서 확인된 항목 문자열 배열), unconfirmedItems(해당 가능성은 있으나 영상만으로 확인되지 않아 "미확인"으로 남긴 항목 배열), legalStatusNote(음주·무면허·뺑소니 등 법적 상태 검토·확인 한계). 12대 중과실(자동차보험 표준약관) 항목: 신호·지시 위반, 중앙선 침범, 속도 위반(제한속도 +20km/h 초과 — 제17조③·시행규칙 제19조), 앞지르기 위반, 철길건널목 통과방법 위반, 횡단보도 보행자 보호의무 위반, 무면허운전(제43조), 음주운전(제44조, 혈중알코올농도 0.03% 이상), 보도 침범, 승객 추락 방지의무 위반, 어린이보호구역 안전운전 의무 위반, 적재물 추락 방지의무 위반(제39조④). 음주 정황(차로 이탈·과속 등)은 단정 금지 — 혈중알코올농도 측정·진술·EDR로 확인하라고 적고, 무면허·음주·뺑소니(제54조①②: 즉시 정차·구호·신고, 도주 금지) 여부와 가해 차량의 이탈·위험 방지 조치(비상등·표지)는 영상에서 확인된 사실만 적고 확인되지 않으면 "미확인"으로 남기세요. 해당 정황이 전혀 없는 일반 차대 차 사고면 hasAnyFlag=false, confirmedItems·unconfirmedItems는 빈 배열, legalStatusNote는 빈 문자열 ""로 두세요(지어내지 마세요). 확인된 항목이 있으면 legalBasis와 investigationGuidance에 구상금·형사처벌 리스크 검토를 함께 언급하세요.',
     '27. 어린이·노인·장애인 보호구역·보행자우선도로 및 야간 노상 누워 있는 보행자 역과 보강: ① 어린이보호구역(도로교통법 제12조, 통행속도 시속 30km 이내)·노인 및 장애인 보호구역(제12조의2)·보행자우선도로(제28조의2·제27조⑥2호·제8조③2호)에서는 차마의 서행·일시정지 의무가 가중되고, 어린이 발견 시 일시정지 의무(제49조①2호)와 보호구역 내 신호기 없는 횡단보도 앞 일시정지 의무(제27조⑦)가 있습니다. 어린이의 갑작스러운 출현은 예견 가능성이 인정되기 쉬우므로 summary·legalBasis·faultBasis에 반영하고, 보호구역 표지·신호 유무로 가감하세요. ② 야간 노상에 술에 취해 누워 있는 보행자 역과 사고(전조등 조사 범위 밖·주변 조도·어두운 복장·좌·우회전 코너 A필러/보닛 사각지대)에서는 도로교통법 제68조③2호(도로에서 교통에 방해되는 방법으로 눕거나 앉거나 서 있는 행위 금지)·제48조①·제27조(해당 시)를 인용하고, 신뢰의 원칙(운전자는 통상의 주의로 예견 가능한 사고만 회피하면 됨)과 대법원의 예견·회피 가능성 판례 경향(운전자 무과실 다툼)을 협회 차대 보행자 참고 도표와 비교해 차이를 병기하세요. 음주 여부는 영상으로 확인되지 않으면 "미확인"으로 두고, 정확한 조도·거리 보정이 안 되면 "확인 불가(추정 한계)"로 표기하며 야간 현장 재연·Kinovea (키노비아)·PC-Crash 정밀 감정을 권장하세요.',
     '28. 장소·신호 환각 금지 · 후방 카메라(입력 각도 불일치) · 재촬영본 판별: ① 사고 장소와 신호는 영상에 실제로 보이는 것으로만 판단하세요. 영상에 신호등·교차로가 보이지 않는데 사건 정보의 placeHint(사용자 입력, 참고용)에 "신호등 있는 교차로" 등이 적혀 있더라도 그 입력을 근거로 "신호등 있는 교차로 사고"로 단정하지 말고, 영상에서 확인되는 실제 장소를 기준으로 판단하며, 입력값과 영상이 다르면 그 불일치를 unverifiedPoints에 적으세요. ② 자동세차장·주유소·LPG충전소·주차장 등 도로 외 구역(진출입로 포함) 사고는 실제로 보이는 시설·구역(세차 베이·주유기·충전소·주차면·출입구·통행로)을 기준으로 통행 우선관계와 주의의무를 판단하고, 도로교통법상 교차로·신호 규정을 그대로 적용한다고 단정하지 마세요. ③ 사용자가 채널 촬영 각도를 "전방"으로 두었더라도, 화면 우하단의 "R"(후방) 표시나 뒤차의 전면부·자차 차량 후면부가 화면에 보이는 배치상 후방 카메라 영상으로 보이면 실제 시점을 후방 카메라로 추정해 판단하세요. 이때 움직이는 차량 자체가 아니라 고정 배경(건물·간판·주차 차량·기둥)의 크기 변화와 흐름 방향으로 전진/후진 방향을 판별하고(고정 배경이 다가오며 커지면 그 방향으로 진행), 입력된 각도("전방")와 실제 추정 시점(후방)이 다르면 그 불일치를 unverifiedPoints에 적으세요. ④ 블랙박스 액정 모니터를 스마트폰으로 다시 찍은 재촬영본(LCD 테두리·베젤, 일시정지 "||" 아이콘, 손가락·케이스 반사, 화면 기울어짐 등)으로 보이면 재촬영본 한계를 unverifiedPoints에 반드시 명시하세요 — 정확한 접촉 시각·속도·방향지시등 점등 여부를 이 영상만으로 확정할 수 없고, 원본 SD카드의 원본 파일 확인이 필요하다는 점을 적으세요. ⑤ placeHint가 비어 있거나 "(미입력)"이면 영상에서 보이는 시설·신호로 스스로 판단하세요. 사용자 입력(placeHint·채널 각도·사고유형)은 참고용이며, 영상과 다르면 영상에서 직접 확인된 사실을 우선하고 그 차이를 unverifiedPoints에 적으세요.',
+    '29. 후진(역돌) vs 전진·추돌 우선 판별 · 세차장·주유소·충전소·주차장 대기열 관성 문구 금지: ① 사고를 판단하기 전에 시간순 프레임에서 "누가 움직여 거리가 좁혀졌는지"를 먼저 판별하세요. 카메라 장착 차량(A차량) 기준으로 고정 배경(세차장 셔터·캐노피·건물·기둥·바닥선·주차 차량·간판)의 위치·크기 변화와 상대 차량의 크기 변화를 나란히 비교해, (a) 고정 배경이 거의 움직이지 않는데(A차량 정차·서행) 앞차·상대 차량이 커지며 다가오면 → "선행/상대 차량 후진(역돌) 충돌"을 최우선으로 검토하세요. (b) 반대로 고정 배경이 카메라 쪽으로 빠르게 다가오며 정차 중인 앞차가 커지면 → A차량의 전방 추돌을 검토하세요. (c) 저화질·프레임 간격상 A차량의 이동량과 상대 차량의 후진량을 확정할 수 없으면 어느 한쪽으로 단정하지 말고 두 가능성(앞차 후진 역돌 vs 뒤차 전진 추돌)을 모두 unverifiedPoints와 쟁점(summary·keyEvidence·timeline)에 병기하며, 원본 연속 프레임·후진등 점등·블랙박스 속도/GPS 기록 확인이 필요하다는 점을 unverifiedPoints·expertChecklist에 적으세요. ② 세차장·자동세차장·주유소·충전소·주차장 진출입로와 대기열처럼 저속으로 차량이 줄서서 기다리는 도로 외 구역에서는, 명확한 영상 근거(급제동 브레이크등 점등·타이어 잠김·스키드마크·빠른 선행 주행 속도 등)가 없이 "급정거 여부", "안전거리 확보 의무", "전방주시 태만" 같은 일반 도로 후미추돌 관성 문구를 기계적으로 작성하지 마세요. 그런 문구는 실제 영상 근거가 있을 때만 쓰고, 근거가 없으면 summary·multiVehicleNote·faultBasis·legalBasis에 넣지 말고 "대기·저속 구역으로 급제동·안전거리 위반 정황은 영상에서 확인되지 않음"이라고 사실대로 적으세요. ③ 앞차 후진(역돌) 정황이 있거나 배제되지 않으면 도로교통법 제18조 제1항(후진 금지·주의 의무)을 legalBasis·faultBasis의 검토 항목에 반드시 포함하세요. 다만 세차장·주유소·주차장 같은 도로 외 구역이면 제18조를 도로에 그대로 적용한다고 단정하지 말고 일반 주의 의무와 「자동차사고 과실비율 인정기준」의 주차장·후진 항목을 참고 기준으로 함께 적으세요. 관리자·안내원의 수신호 유무, 후진등 점등 여부, 경적 등 경고 여부, 뒤차(A차량)의 정차 시점과 회피 가능성도 함께 확인하세요.',
     '',
     '[사건 정보]',
     '- 의뢰인 진술: ' + (narrative || '(미입력)'),
@@ -504,9 +511,9 @@ function buildParts(prompt, channels, photos) {
   return parts;
 }
 
-async function callGemini(model, apiKey, parts) {
+async function callGemini(model, apiKey, parts, timeoutMs) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs || MODEL_TIMEOUT_MS);
   try {
     const r = await fetch(GEMINI_BASE + '/' + encodeURIComponent(model) + ':generateContent', {
       method: 'POST',
@@ -989,11 +996,15 @@ module.exports = async function handler(req, res) {
 
   // ---- Gemini 호출 (기본 모델 → 한도/과부하 시 Lite 폴백) ----
   const attempts = [];
-  let result = await callGemini(PRIMARY_MODEL, apiKey, parts);
+  const hasFallback = FALLBACK_MODEL !== PRIMARY_MODEL;
+  const callStart = Date.now();
+  let result = await callGemini(PRIMARY_MODEL, apiKey, parts, hasFallback ? PRIMARY_TIMEOUT_MS : MODEL_TIMEOUT_MS);
   attempts.push(geminiErrorSummary(result, PRIMARY_MODEL));
 
-  if (!result.ok && isRetryableStatus(result.status) && FALLBACK_MODEL !== PRIMARY_MODEL) {
-    result = await callGemini(FALLBACK_MODEL, apiKey, parts);
+  if (!result.ok && isRetryableStatus(result.status) && hasFallback) {
+    const leftMs = TOTAL_ANALYSIS_BUDGET_MS - (Date.now() - callStart);
+    const fallbackTimeout = Math.max(10000, Math.min(MODEL_TIMEOUT_MS, leftMs));
+    result = await callGemini(FALLBACK_MODEL, apiKey, parts, fallbackTimeout);
     attempts.push(geminiErrorSummary(result, FALLBACK_MODEL));
   }
 
