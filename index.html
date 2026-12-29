@@ -420,13 +420,14 @@
     cursor: pointer; transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
   }
   .angle-chip.on { background: var(--navy); border-color: var(--navy); color: #fff; }
-  .extra-channels { display: grid; gap: 8px; margin-top: 8px; }
+  .extra-channels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; max-width: 100%; min-width: 0; }
   .extra-channels:empty { display: none; }
   .extra-channel {
     border: 1px solid var(--border); border-radius: 11px;
     background: var(--surface-2); padding: 8px 9px;
+    width: 100%; max-width: 100%; min-width: 0; overflow: hidden; box-sizing: border-box;
   }
-  .extra-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .extra-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
   .extra-tag { font-size: 11px; font-weight: 800; color: var(--navy); }
   .extra-angle {
     width: auto; flex: 0 0 auto; min-width: 64px; max-width: 110px;
@@ -443,12 +444,12 @@
   }
   .extra-name {
     margin-top: 5px; font-size: 11.5px; font-weight: 600; color: var(--muted);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
   }
   .extra-name.ok { color: var(--ok); }
   .extra-video {
-    display: block; width: 100%; max-height: 190px; margin-top: 6px;
-    border-radius: 8px; background: #000;
+    display: block; width: 100%; max-width: 100%; min-width: 0; max-height: 190px; margin-top: 6px;
+    border-radius: 8px; background: #000; box-sizing: border-box;
   }
   .add-channel-btn {
     display: inline-flex; align-items: center; gap: 4px; margin-top: 10px;
@@ -719,6 +720,11 @@
   .ai-cond-summary {
     margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--border);
     font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--muted); word-break: keep-all;
+  }
+  .ai-ratio-kicker {
+    display: inline-block; margin-bottom: 6px; padding: 3px 9px; border-radius: 999px;
+    background: var(--navy-soft); border: 1px solid var(--navy);
+    font-size: 11px; font-weight: 800; color: var(--navy); letter-spacing: -0.01em; line-height: 1.4;
   }
   .ai-ratio-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
   .ai-ratio-nums { font-family: 'JetBrains Mono', monospace; font-size: 30px; font-weight: 800; line-height: 1; }
@@ -4186,6 +4192,7 @@ function renderAiReport(r, meta, evidence) {
         (witnessOnly ? '<div class="ai-info-note"><b>ℹ️ 목격 차량·CCTV(제3자 시점) 기준 1차 분석</b> — A·B 당사자 블랙박스 없이 목격 차량·CCTV 영상만으로 판독한 결과입니다. 제3자 시점에서 보이는 범위의 사실만 반영했으며, A·B차량의 행동·진술은 추가 영상이나 조사로 확인이 필요합니다.</div>' : '') +
         (isMultiVehicle ? '<div class="ai-multi-callout"><b>🚗 다중 추돌(3대 이상) 정황</b><span class="ai-multi-warn">단순 2대 비율만으로 확정 불가 · 충돌 순서별 개별 과실 확인 및 감정사 정밀 검수 권장 (교통사고감정사 배영근)</span>' + (r.multiVehicleNote ? '<br>' + escHtml(r.multiVehicleNote) : '') + '</div>' : '') +
         '<div class="ai-ratio">' +
+          '<div class="ai-ratio-kicker" id="aiRatioKicker">수정 요소(가·감산) 반영 후 최종 추정</div>' +
           '<div class="ai-ratio-top">' +
             '<div class="party-box"><span class="party-name">A차량 (본인·기준)</span></div>' +
             '<div class="ai-ratio-nums"><span class="a">' + r.faultA + '%</span><span class="colon">:</span><span class="b">' + r.faultB + '%</span></div>' +
@@ -4197,7 +4204,7 @@ function renderAiReport(r, meta, evidence) {
             (isMultiVehicle ? ' · <span>3대 이상 다중 추돌 — 아래 A:B는 A차량:주 상대 차량 기준 1차 비율</span>' : '') +
             (sic.verdict === '확인 불가' && sic.note ? ' · <span>A·B 동일사고 ' + escHtml(sic.verdict) + ' (' + escHtml(sic.note) + ')</span>' : '') +
           '</div>' +
-          '<div class="ai-ratio-note">※ 손해보험협회 과실비율 인정기준은 참고 출발점(보험업계 실무 관행)일 뿐 법령·판례가 아닙니다. 도로교통법 위반·판례 취지·구체적 사실관계에 따라 조정됩니다.</div>' +
+          '<div class="ai-ratio-note">※ 위 비율은 ① 기본 과실에 ② 가·감산 수정 요소를 반영한 ③ 최종 추정 비율입니다. 손해보험협회 과실비율 인정기준은 참고 출발점(보험업계 실무 관행)일 뿐 법령·판례가 아닙니다. 도로교통법 위반·판례 취지·구체적 사실관계에 따라 조정됩니다.</div>' +
         '</div>' +
         '<div class="ai-summary"><span class="ai-sec-kicker">한 줄 결론</span><p>' + escHtml(r.summary) + '</p>' +
           (conditional ? '<div class="ai-cond-summary" id="aiConditionalSummaryNote">※ ' + escHtml(conditionalNote) + ' — "~일 가능성이 높으나 B차량 및 반대 방향 영상 확인 시 변동 가능"의 조건부 추정입니다.</div>' : '') +
