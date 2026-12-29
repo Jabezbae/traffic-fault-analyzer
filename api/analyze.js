@@ -28,11 +28,11 @@ const crypto = require('crypto');
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 // 2026-12-29 상향: 프롬프트 규칙 29(후진 역돌 vs 전진 추돌 판별)와 함께, 비전 추론이 Flash-Lite 보다 강한
-// Gemini 3.8 Flash(안정 버전 · 'most intelligent Flash model')를 기본으로 쓴다.
-// (AI Studio 무료 등급 한도 확인: gemini-3.8-flash 5 RPM / 250K TPM / 20 RPD · gemini-3.5-flash-lite 15 RPM / 250K TPM / 500 RPD)
-// 상위 모델은 무료 등급 일일 한도가 20회로 적고 혼잡 시 503·429·타임아웃이 올 수 있어,
-// 실패하면 500 RPD 인 Gemini 3.5 Flash-Lite 로 자동 폴백한다.
-const PRIMARY_MODEL = process.env.GEMINI_PRIMARY_MODEL || 'gemini-3.8-flash';
+// Gemini 3 Flash(gemini-3-flash-preview · AI Studio 표기 'Gemini 3 Flash')를 기본으로 쓴다.
+// (AI Studio 무료 등급 한도 확인 2026-12-29: gemini-3-flash-preview 5 RPM / 250K TPM / 20 RPD · gemini-3.5-flash-lite 15 RPM / 250K TPM / 500 RPD)
+// 같은 10장 실측에서 3-flash-preview 는 16.8초에 정상 응답했고, 3.8 Flash·3.6 Flash·Helium·Hydrogen 은
+// 무료 등급 혼잡으로 503·타임아웃이 반복됐다. 무료 등급 일일 20회로 적으므로 실패하면 500 RPD Flash-Lite 로 자동 폴백한다.
+const PRIMARY_MODEL = process.env.GEMINI_PRIMARY_MODEL || 'gemini-3-flash-preview';
 const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
 const MAX_BODY_CHARS = 4.2 * 1024 * 1024; // Vercel 4.5MB 요청 제한보다 조금 아래
 const MAX_FRAMES_PER_SIDE = 12;
