@@ -77,6 +77,7 @@
   - 같은 IP에서 10초 안의 연속 호출은 `429 TOO_FAST`로 막고 횟수를 차감하지 않습니다. 400·413 같은 유효성 오류와 AI 서버 오류·혼잡도 횟수를 차감하지 않습니다.
   - 저장 방식과 한계: Vercel 서버리스 인스턴스 메모리 `Map`(`날짜:IP`) + HMAC 서명 `HttpOnly` 쿠키(`tfa_daily=날짜.횟수.서명`) 중 더 많이 쓴 쪽을 적용합니다. 서버리스 인스턴스는 메모리가 나뉘고 콜드 스타트 때 Map이 초기화되므로 모든 인스턴스에 걸친 전역 엄격 제한은 아닙니다. 트래픽이 늘면 Upstash Redis·Cloudflare KV 같은 공유 저장소로 바꾸면 됩니다.
   - 선택 환경변수: `LIMIT_COOKIE_SECRET`(쿠키 서명 키, 없으면 `GEMINI_API_KEY`로 대체).
+  - **본인(운영자) 전용 테스트 우회(선택)**: Vercel Production 환경변수 `OWNER_TEST_KEY`(sensitive)가 설정된 경우에만 동작합니다. `GET /api/analyze?owner_key=<키>`(또는 본문 없는 `POST`에 헤더 `X-Owner-Key` / `?owner_key=`)로 키가 일치하면 `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`(30일) 서명 쿠키 `tfa_owner`를 발급하고 `{ ok: true, ownerBypass: true, dailyLimit: null, remainingToday: null }`을 돌려줍니다. 이후 그 쿠키가 유효한 `GET`/`POST`는 하루 5회 제한(체크·차감·`tfa_daily` 갱신)을 건너뛰고 연타 방지만 3초(`OWNER_BURST_COOLDOWN_MS`)로 완화해 적용합니다. 키가 틀리거나 `OWNER_TEST_KEY`가 비어 있으면 우회는 전혀 동작하지 않고 기존 5회/일 그대로입니다. 프론트는 진입 URL의 `?owner_key=...`를 `history.replaceState`로 즉시 지우고, 우회 중에는 `관리자 테스트 모드 · 앱 내 횟수 제한 없음 (Google 무료 한도 일 20회)` 배지를 보여 줍니다. 키 원문은 응답·로그에 담지 않으며 Git·프론트 코드에도 넣지 않습니다. Google 무료 등급 한도(기본 `gemini-3-flash-preview` 일 20회)는 그대로 적용됩니다.
 
 ## 수정 및 배포
 

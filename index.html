@@ -655,6 +655,7 @@
   .ai-quota-pill b { font-family: 'JetBrains Mono', monospace; font-size: 13.5px; margin: 0 2px; }
   .ai-quota-pill.is-low { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .ai-quota-pill.is-zero { border-color: var(--danger); background: rgba(220, 38, 38, 0.10); color: var(--danger); }
+  .ai-quota-pill.is-owner { border-style: dashed; border-color: var(--navy); background: transparent; color: var(--navy); font-weight: 700; }
   .ai-quota-pill + .ai-run-btn { margin-top: 8px; }
   .ai-limit-card {
     display: none; margin-top: 10px; padding: 14px; border-radius: 12px;
@@ -2555,12 +2556,17 @@ const AI_STATE = {
   meta: null,
   evidence: null,
   remaining: 5,
-  quotaDate: ''
+  quotaDate: '',
+  ownerBypass: false
 };
 const AI_LIVE_URL = 'https://traffic-fault-analyzer.vercel.app/';
 const AI_API_URL = '/api/analyze';
 const AI_DAILY_LIMIT = 5; // 서버(api/analyze.js DAILY_LIMIT)와 맞춰야 함
 const AI_QUOTA_KEY = 'tfa_ai_daily_quota_v1';
+// 본인(운영자) 전용 테스트 모드: 서버가 내려준 tfa_owner 서명 쿠키가 유효할 때만 켜진다.
+// (localStorage 값은 첫 화면에서 배지가 잠시 일반 문구로 보이지 않게 하는 표시 힌트일 뿐, 인증은 서버 쿠키로만 한다)
+const AI_OWNER_HINT_KEY = 'tfa_ai_owner_mode_v1';
+const AI_OWNER_PILL_TEXT = '관리자 테스트 모드 · 앱 내 횟수 제한 없음 (Google 무료 한도 일 20회)';
 const AI_KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const AI_MAX_FRAMES = 10;
 const AI_TOTAL_FRAME_CAP = 12; // 모든 영상 채널 합계 장면 상한 (사진 제외)
@@ -2848,6 +2854,7 @@ function aiSetQuota(remaining, persist) {
   if (!Number.isFinite(n)) return;
   const left = Math.max(0, Math.min(AI_DAILY_LIMIT, Math.round(n)));
   AI_STATE.remaining = left;
+  if (AI_STATE.ownerBypass) return; // 관리자 테스트 모드에서는 횟수 배지·한도 카드를 쓰지 않는다
   const num = el('aiQuotaLeft');
   if (num) num.textContent = String(left);
   const pill = el('aiQuotaPill');
@@ -2860,8 +2867,81 @@ function aiSetQuota(remaining, persist) {
   if (persist) aiQuotaSave(left);
 }
 
+/* ---- 본인(운영자) 전용 테스트 모드 (서버 tfa_owner 쿠키 → ownerBypass 응답) ---- */
+function aiOwnerHintGet() {
+  try { return store.get(AI_OWNER_HINT_KEY) === '1'; } catch (e) { return false; }
+}
+
+function aiOwnerHintSet(on) {
+  try { store.set(AI_OWNER_HINT_KEY, on ? '1' : ''); } catch (e) {}
+}
+
+function aiSetOwnerBypass(on, persist) {
+  const flag = !!on;
+  AI_STATE.ownerBypass = flag;
+  if (persist !== false) aiOwnerHintSet(flag);
+  const pill = el('aiQuotaPill');
+  if (!pill) return;
+  if (flag) {
+    // 일반 방문자 문구 대신 "관리자 테스트 모드" 안내를 조용히 표시
+    pill.textContent = AI_OWNER_PILL_TEXT;
+    pill.classList.remove('is-zero', 'is-low');
+    pill.classList.add('is-owner');
+    const card = el('aiLimitCard');
+    if (card) card.style.display = 'none';
+  } else {
+    pill.classList.remove('is-owner');
+    pill.innerHTML = '오늘 무료 AI 분석: 5회 중 <b id="aiQuotaLeft">' + AI_STATE.remaining + '</b>회 남음';
+    aiSetQuota(AI_STATE.remaining, false);
+  }
+}
+
+// 주소창의 ?owner_key=... 를 즉시 제거해 화면 캡처·공유로 키가 노출되지 않게 한다.
+function aiOwnerKeyFromUrl() {
+  try {
+    const u = new URL(location.href);
+    if (!u.searchParams.has('owner_key')) return '';
+    const k = u.searchParams.get('owner_key') || '';
+    u.searchParams.delete('owner_key');
+    const qs = u.searchParams.toString();
+    const clean = u.pathname + (qs ? '?' + qs : '') + (u.hash || '');
+    try { history.replaceState(null, '', clean); } catch (e) {}
+    return k;
+  } catch (e) { return ''; }
+}
+
+async function aiActivateOwnerFromKey(key) {
+  if (!key || AI_IS_STATIC_HOST) return false;
+  try {
+    const res = await fetch(AI_API_URL + '?owner_key=' + encodeURIComponent(key), {
+      method: 'GET', credentials: 'same-origin', cache: 'no-store'
+    });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.indexOf('application/json') < 0) return false;
+    const data = await res.json();
+    if (data && data.ok && data.ownerBypass === true) {
+      AI_STATE.remaining = AI_DAILY_LIMIT;
+      aiSetOwnerBypass(true);
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+async function aiInitOwnerOrQuota() {
+  // 페이지 진입 시 ?owner_key= 가 있으면 즉시 주소창에서 지우고 서버에 쿠키 발급을 요청한다.
+  const k = aiOwnerKeyFromUrl();
+  if (AI_IS_STATIC_HOST) return;
+  if (k) {
+    const ok = await aiActivateOwnerFromKey(k);
+    if (ok) return;
+  }
+  aiRefreshQuotaFromServer();
+}
+
 function aiEnsureQuotaFresh() {
   // 페이지를 열어 둔 채 한국시간 자정이 지나면 5회로 다시 시작
+  if (AI_STATE.ownerBypass) return;
   if (AI_STATE.quotaDate && AI_STATE.quotaDate !== aiKstDateKey()) {
     AI_STATE.quotaDate = aiKstDateKey();
     aiSetQuota(AI_DAILY_LIMIT, true);
@@ -2871,12 +2951,19 @@ function aiEnsureQuotaFresh() {
 async function aiRefreshQuotaFromServer() {
   if (AI_IS_STATIC_HOST) return;
   try {
-    const res = await fetch(AI_API_URL, { method: 'GET', cache: 'no-store' });
+    const res = await fetch(AI_API_URL, { method: 'GET', cache: 'no-store', credentials: 'same-origin' });
     if (!res.ok) return;
     const ct = (res.headers.get('content-type') || '').toLowerCase();
     if (ct.indexOf('application/json') < 0) return;
     const data = await res.json();
-    if (data && data.ok && Number.isInteger(data.remainingToday)) {
+    if (!data || !data.ok) return;
+    if (data.ownerBypass === true) {
+      AI_STATE.remaining = AI_DAILY_LIMIT;
+      aiSetOwnerBypass(true);
+      return;
+    }
+    if (Number.isInteger(data.remainingToday)) {
+      if (AI_STATE.ownerBypass) aiSetOwnerBypass(false); // 쿠키 만료·키 교체 등 → 일반 모드로 복귀
       aiSetQuota(data.remainingToday, true);
     }
   } catch (e) {}
@@ -3692,7 +3779,7 @@ async function runAiAnalysis() {
     return;
   }
   aiEnsureQuotaFresh();
-  if (AI_STATE.remaining <= 0) {
+  if (!AI_STATE.ownerBypass && AI_STATE.remaining <= 0) {
     aiSetQuota(0, false);
     el('aiError').style.display = 'none';
     try { el('aiLimitCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
@@ -3735,16 +3822,24 @@ async function runAiAnalysis() {
     aiSetStep(2, false, 'AI 판독 중… (전송 장면 ' + aiPayloadFrameCount(payload) + '장)');
 
     const data = await aiRequest(payload);
-    if (typeof data.remainingToday === 'number') aiSetQuota(data.remainingToday, true);
-    else aiSetQuota(AI_STATE.remaining - 1, true);
+    const ownerRun = data.ownerBypass === true;
+    if (ownerRun) {
+      AI_STATE.remaining = AI_DAILY_LIMIT;
+      aiSetOwnerBypass(true);
+    } else if (typeof data.remainingToday === 'number') {
+      aiSetQuota(data.remainingToday, true);
+    } else {
+      aiSetQuota(AI_STATE.remaining - 1, true);
+    }
     const abstainRes = aiIsAbstainReport(data.report);
-    aiSetStep(3, true, (abstainRes ? '식별 불가 · 판독 보류' : '분석서 작성 완료') + ' · ' + aiFmtDateTime(new Date()) + ' · 오늘 ' + AI_STATE.remaining + '회 남음');
+    const quotaSuffix = ownerRun ? '관리자 테스트 모드' : ('오늘 ' + AI_STATE.remaining + '회 남음');
+    aiSetStep(3, true, (abstainRes ? '식별 불가 · 판독 보류' : '분석서 작성 완료') + ' · ' + aiFmtDateTime(new Date()) + ' · ' + quotaSuffix);
     AI_STATE.report = data.report;
     AI_STATE.meta = data.meta || {};
     AI_STATE.evidence = aiEvidenceFromPayload(payload);
     renderAiReport(data.report, AI_STATE.meta, AI_STATE.evidence);
     saveAiReportHistory(data.report, AI_STATE.meta, AI_STATE.evidence);
-    showToast(abstainRes ? '식별 불가 · 판독 보류 — 원본 MP4/AVI 파일을 올려 주세요.' : 'AI 1차 분석서가 생성되었습니다. (오늘 ' + AI_STATE.remaining + '회 남음)');
+    showToast(abstainRes ? '식별 불가 · 판독 보류 — 원본 MP4/AVI 파일을 올려 주세요.' : (ownerRun ? 'AI 1차 분석서가 생성되었습니다. (관리자 테스트 모드)' : 'AI 1차 분석서가 생성되었습니다. (오늘 ' + AI_STATE.remaining + '회 남음)'));
   } catch (err) {
     if (err && err.code === 'DAILY_LIMIT_REACHED') {
       // 하루 5회 한도 도달: 한도 안내 카드 + 교통사고감정사 배영근 전화 상담 버튼 표시
@@ -4408,8 +4503,9 @@ function initAiAnalyzer() {
   if (live) { live.href = AI_LIVE_URL; live.textContent = AI_LIVE_URL; }
   if (AI_IS_STATIC_HOST) el('aiStaticNotice').style.display = 'block';
   showAiRanges();
+  if (aiOwnerHintGet()) aiSetOwnerBypass(true, false); // 지난 방문에서 관리자 모드였으면 첫 화면부터 표시(서버 GET으로 확인)
   aiSetQuota(aiQuotaLoad(), false);
-  aiRefreshQuotaFromServer();
+  aiInitOwnerOrQuota();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     aiEnsureQuotaFresh();
