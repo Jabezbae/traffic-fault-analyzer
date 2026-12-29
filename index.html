@@ -1095,18 +1095,20 @@
           <label class="field-label" for="dtInput">사고 일시</label>
           <input id="dtInput" type="datetime-local">
         </div>
-        <div>
-          <label class="field-label" for="roadInput">도로·신호 환경</label>
-          <select id="roadInput">
-            <option value="신호등 있는 교차로">신호등 있는 교차로</option>
-            <option value="신호등 없는 교차로">신호등 없는 교차로</option>
-            <option value="편도 다차로 일반도로">편도 다차로 일반도로</option>
-            <option value="왕복 2차로 / 이면도로">왕복 2차로 / 이면도로</option>
-            <option value="고속도로·자동차전용도로">고속도로·자동차전용도로</option>
-            <option value="주차장·진출입로">주차장·진출입로</option>
-          </select>
-        </div>
       </div>
+      <div>
+        <label class="field-label" for="roadInput">도로·신호 환경</label>
+        <select id="roadInput">
+          <option value="" selected>미선택 (AI가 영상으로 자동 판단)</option>
+          <option value="신호등 있는 교차로">신호등 있는 교차로</option>
+          <option value="신호등 없는 교차로">신호등 없는 교차로</option>
+          <option value="편도 다차로 일반도로">편도 다차로 일반도로</option>
+          <option value="왕복 2차로 / 이면도로">왕복 2차로 / 이면도로</option>
+          <option value="고속도로·자동차전용도로">고속도로·자동차전용도로</option>
+          <option value="주차장·세차장·주유소·진출입로">주차장·세차장·주유소·진출입로</option>
+        </select>
+      </div>
+      <p class="upload-help" id="roadHint">도로·신호 환경을 모르면 비워 두세요 — AI가 영상에 보이는 시설·신호로 판단합니다. 블랙박스 액정을 다시 찍은 영상보다 <b>원본 파일</b>을 올려 주세요. 후방 카메라(R) 영상은 해당 카드의 촬영 각도를 <b>후방</b>으로 골라 주세요.</p>
       <label class="field-label" for="memoInput">현장 특이사항 (신호, 시야 방해, 스키드마크 등)</label>
       <textarea id="memoInput" placeholder="예: A차량 녹색 신호 직진 중 우측 골목에서 B차량 일시정지 없이 진입"></textarea>
     </div>
@@ -1904,7 +1906,7 @@ function buildFraudReportText() {
     `- 사건번호: ${el('caseCode').textContent}`,
     `- 사고 일시: ${dt}`,
     `- 사고 장소: ${addr || '(미입력)'}${lm ? ' (' + lm + ')' : ''}`,
-    `- 도로·신호 환경: ${el('roadInput').value}`,
+    `- 도로·신호 환경: ${el('roadInput').value || '(미선택)'}`,
     `- 의뢰인(A차량): ${name || '(미입력)'} / ${phone || '(연락처 미입력)'}`,
     `- 상대방(B차량) 차량번호·정보: ${vehicle || '(미입력)'}`,
     `- 가입 보험사: ${el('insurerSelect').value || '(미선택)'}`,
@@ -2029,7 +2031,7 @@ function bindMediaUploader(side) {
 
     if (currentUrl) URL.revokeObjectURL(currentUrl);
     currentUrl = URL.createObjectURL(f);
-    if (f.type.startsWith('video/')) {
+    if (aiIsVideoFile(f)) {
       vid.src = currentUrl;
       vid.style.display = 'block';
       img.style.display = 'none';
@@ -2170,7 +2172,7 @@ function buildSummaryText() {
     `- 사고장소: ${el('addrInput').value.trim() || '(미입력)'}`,
     `- 주변건물: ${el('landmarkInput').value.trim() || '(미입력)'}`,
     `- 사고일시: ${el('dtInput').value.replace('T', ' ')}`,
-    `- 도로환경: ${el('roadInput').value}`,
+    `- 도로환경: ${el('roadInput').value || '(미선택)'}`,
     `- 블랙박스A(본인): ${state.fileNameA || '(미첨부)'} / 스냅샷 ${state.snapsA.length}장`,
     `- 블랙박스B(상대): ${state.fileNameB || '(미첨부)'} / 스냅샷 ${state.snapsB.length}장`,
     ...(state.fileNameW ? [`- 목격 차량·CCTV: ${state.fileNameW} / 스냅샷 ${state.snapsW.length}장`] : []),
@@ -2585,6 +2587,16 @@ function aiGrab(video, maxWidth, quality) {
   return c.toDataURL('image/jpeg', quality);
 }
 
+// 동영상 판별: 안드로이드·SD카드 파일 선택기에서 file.type이 ""·application/octet-stream으로 오는 원본 MP4를 사진으로 오인하지 않도록 확장자까지 본다.
+function aiIsVideoFile(file) {
+  if (!file) return false;
+  const type = String(file.type || '').toLowerCase();
+  if (type.startsWith('video/')) return true;
+  const byExt = /\.(mp4|mov|m4v|webm|mkv|avi|3gp|mpg|mpeg)$/i.test(String(file.name || ''));
+  if (!type || type === 'application/octet-stream') return byExt;
+  return false;
+}
+
 function aiFileToJpeg(file, maxWidth, quality) {
   return new Promise(resolve => {
     const url = URL.createObjectURL(file);
@@ -2639,17 +2651,20 @@ function aiResolveDuration(vid) {
       } catch (e) {}
       return 0;
     };
+    const onErr = () => finish(0);
     const finish = d => {
       if (done) return;
       done = true;
       vid.removeEventListener('durationchange', onChange);
+      vid.removeEventListener('error', onErr);
       try { vid.currentTime = 0; } catch (e) {}
       resolve(d);
     };
     const onChange = () => { const d = read(); if (d) finish(d); };
     vid.addEventListener('durationchange', onChange);
+    vid.addEventListener('error', onErr, { once: true });
     try { vid.currentTime = 1e7; } catch (e) {}
-    setTimeout(() => finish(read()), 1800);
+    setTimeout(() => finish(read()), 8000);
   });
 }
 
@@ -2783,7 +2798,7 @@ function renderChannelSummary() {
 
 function onAiMediaLoaded(ch, file, url) {
   ch.url = url;
-  ch.isVideo = !!file.type.startsWith('video/');
+  ch.isVideo = aiIsVideoFile(file);
   ch.duration = 0;
   ch.gen += 1;
   const gen = ch.gen;
@@ -2806,12 +2821,20 @@ function onAiMediaLoaded(ch, file, url) {
   const vid = ch.videoEl;
   if (!vid) { refreshAiFrameCaps(ch.id); return; }
   let started = false;
+  let failed = false;
+  const onVideoError = () => {
+    if (ch.gen !== gen) return;
+    failed = true;
+    renderAiStrip(ch, '영상 파일을 재생하지 못했어요 — 코덱·파일 손상 가능, 원본 파일(MP4·MOV)을 그대로 다시 올려 주세요');
+    showToast('영상을 읽지 못했어요. 원본 파일(MP4·MOV)을 그대로 다시 올려 주세요.');
+  };
+  vid.addEventListener('error', onVideoError, { once: true });
   const begin = async () => {
-    if (started || ch.gen !== gen) return;
+    if (started || failed || ch.gen !== gen) return;
     started = true;
     let dur = isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 0;
     if (!dur) dur = await aiResolveDuration(vid);
-    if (ch.gen !== gen) return;
+    if (failed || ch.gen !== gen) return;
     if (!dur || !isFinite(dur)) { renderAiStrip(ch, '영상 길이를 읽지 못했어요'); return; }
     ch.duration = dur;
     if (ch.primary) {
@@ -2828,7 +2851,8 @@ function onAiMediaLoaded(ch, file, url) {
   if (vid.readyState >= 1) begin();
   else {
     vid.addEventListener('loadedmetadata', begin, { once: true });
-    setTimeout(begin, 1500);
+    // 대용량 원본 블랙박스(20MB·60초+)는 모바일에서 메타데이터 로딩이 1.5초를 넘기기 쉬워 8초까지 기다린다.
+    setTimeout(begin, 8000);
   }
   refreshAiFrameCaps(ch.id);
 }
