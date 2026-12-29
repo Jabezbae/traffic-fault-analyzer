@@ -281,6 +281,57 @@
     color: inherit;
     opacity: 0.85;
   }
+  /* 🤖 AI 자동 체크된 수정요소 칩 (사용자가 토글하면 배지가 사라지고 수동 보정으로 전환) */
+  .chip.is-ai-checked {
+    border-color: #7c3aed;
+    border-style: dashed;
+    background: rgba(124, 58, 237, 0.14);
+    color: var(--text);
+    flex-wrap: wrap;
+    row-gap: 2px;
+    max-width: 100%;
+  }
+  .chip .ai-chip-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #7c3aed;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.5;
+    flex: none;
+  }
+  .ai-mod-bar {
+    margin: 0 0 10px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    border: 1px solid #7c3aed;
+    background: rgba(124, 58, 237, 0.10);
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--text);
+    display: grid;
+    gap: 4px;
+    word-break: keep-all;
+  }
+  .ai-mod-bar[hidden] { display: none; }
+  .ai-mod-bar .ai-mod-bar-main { font-weight: 700; }
+  .ai-mod-bar .ai-mod-bar-review-head { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+  .ai-mod-bar ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12px;
+    color: var(--text);
+  }
+  .ai-mod-bar li { margin: 0; }
+  .ai-mod-bar .ai-mod-bar-note {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+  }
   .special-group-title {
     font-size: 12.5px; font-weight: 700; color: var(--text);
     margin: 12px 0 4px;
@@ -1109,6 +1160,7 @@
       <select id="typeSelect"></select>
 
       <label class="field-label">수정요소 (A차량 · B차량 · 공통 환경별 선택)</label>
+      <div class="ai-mod-bar" id="aiModBar" role="status" aria-live="polite" hidden></div>
       <div class="mod-groups" id="modChips"></div>
       <p class="mod-sym-note">A차량과 B차량에 같은 기준(명백한 선진입 · 방향지시등 미점등 · 급진로변경/급진입 · 초근거리 끼어들기 · 과속 · 이유 없는 급정거 · 중과실)이 각각 따로 적용됩니다. 해당하는 차량의 항목만 골라 주세요.</p>
 
@@ -1699,6 +1751,7 @@ const MOD_GROUPS = [
 const state = {
   typeId: ACCIDENT_TYPES[0].id,
   mods: new Set(),
+  aiMods: new Set(),
   reckless: new Set(),
   recklessRepeat: false,
   retaliate: new Set(),
@@ -1865,10 +1918,13 @@ function initForm() {
       b.dataset.group = m.group;
       b.textContent = m.text;
       b.addEventListener('click', () => {
+        // 사용자가 직접 토글하면 AI 자동 체크 배지를 해제하고 수동 보정으로 전환한다.
+        if (b.classList.contains('is-ai-checked')) aiClearChipAiMark(b, m.id);
         if (state.mods.has(m.id)) state.mods.delete(m.id);
         else state.mods.add(m.id);
         b.classList.toggle('on', state.mods.has(m.id));
         renderRatio();
+        updateAiModBarCount();
       });
       row.appendChild(b);
     });
@@ -4051,6 +4107,7 @@ async function runAiAnalysis() {
     AI_STATE.meta = data.meta || {};
     AI_STATE.evidence = aiEvidenceFromPayload(payload);
     renderAiReport(data.report, AI_STATE.meta, AI_STATE.evidence);
+    aiSyncModifiers(data.report); // 🤖 AI 판독 → 2번 수정요소 자동 체크 연동(abstain이면 자동 체크 0건)
     saveAiReportHistory(data.report, AI_STATE.meta, AI_STATE.evidence);
     const abstainGuide = abstainRes ? aiAbstainGuide(aiAbstainReason(data.report)) : null;
     showToast(abstainRes ? ('식별 불가 · 판독 보류 — ' + (abstainGuide.source ? '원본 MP4/AVI 파일을 올려 주세요.' : '사고 순간 구간을 좁히거나 추가 채널·사진을 올려 주세요.')) : (ownerRun ? 'AI 1차 분석서가 생성되었습니다. (관리자 테스트 모드)' : 'AI 1차 분석서가 생성되었습니다. (오늘 ' + AI_STATE.remaining + '회 남음)'));
@@ -4673,25 +4730,180 @@ const AI_TO_TYPE = [
 function applyAiToCalculator() {
   const r = AI_STATE.report;
   if (!r || r.abstain === true || r.faultRatioWithheld === true) return;
-  const text = (r.accidentType || '') + ' ' + (r.summary || '');
-  let hit = null;
-  for (let i = 0; i < AI_TO_TYPE.length; i++) {
-    const re = AI_TO_TYPE[i][0], id = AI_TO_TYPE[i][1];
-    if (re.test(text) && ACCIDENT_TYPES.some(t => t.id === id)) { hit = id; break; }
-  }
+  const hit = aiSuggestedTypeId(r);
   if (hit) {
     state.typeId = hit;
     el('typeSelect').value = hit;
     aiTypeTouched = true;
     state.mods.clear();
     document.querySelectorAll('#modChips .chip').forEach(b => b.classList.remove('on'));
+    aiResetModSync();
+    const sync = aiSyncModifiers(r, { fromApply: true });
     renderRatio();
     const t = ACCIDENT_TYPES.find(x => x.id === hit);
-    showToast('수동 계산기에 "' + t.name + '" 유형을 반영했어요. 가감 항목을 눌러 조정하세요.');
+    showToast('수동 계산기에 "' + t.name + '" 유형을 반영했어요.' + (sync.checked ? ' AI가 확인한 수정요소 ' + sync.checked + '건도 함께 체크했어요.' : ' 가감 항목을 눌러 조정하세요.'));
   } else {
     showToast('수동 계산기에서 가장 가까운 유형을 직접 골라 주세요.');
   }
   try { el('accidentAnalysisCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+}
+
+/* ===== 🤖 AI 판독 → 2번 수정요소 자동 체크 연동 (detectedModifiers) =====
+ * · 영상에서 객관적으로 확인된 항목(detectedModifiers.checkedIds)만 자동 체크 + `.is-ai-checked` AI 배지
+ * · 정지 프레임 한계로 단정할 수 없는 항목(방향지시등 미점등·과속)은 자동 체크하지 않고 직접 확인 안내
+ * · 사용자가 직접 토글하면 AI 배지가 사라지고 수동 보정으로 전환
+ * · abstain(식별 불가 · 판독 보류)이면 자동 체크 0건 · 기존 체크 유지 */
+const AI_MOD_UNCONFIRMABLE = ['a_no_blinker', 'b_no_blinker', 'a_speed', 'b_speed'];
+const AI_MOD_REVIEW_FOR = {
+  a_no_blinker: '방향지시등 미점등(정지 프레임 한계)',
+  b_no_blinker: '방향지시등 미점등(정지 프레임 한계)',
+  a_speed: '정확한 속도(과속 여부)',
+  b_speed: '정확한 속도(과속 여부)'
+};
+const AI_MOD_SYNC = { applied: false, reviewLabels: [], suggestedTypeId: '', suggestedTypeName: '', typeMismatch: false };
+
+function aiModChip(id) {
+  return document.querySelector('#modChips .chip[data-id="' + id + '"]');
+}
+
+function aiValidModifierIds(arr) {
+  const allowed = MODIFIERS.map(m => m.id);
+  const out = [];
+  const reviewFromRejected = [];
+  (Array.isArray(arr) ? arr : []).forEach(v => {
+    const id = typeof v === 'string' ? v.trim().toLowerCase() : '';
+    if (!id || !allowed.includes(id)) return; // 화이트리스트 밖 id 무시
+    if (AI_MOD_UNCONFIRMABLE.includes(id)) {
+      const rl = AI_MOD_REVIEW_FOR[id];
+      if (rl && reviewFromRejected.indexOf(rl) === -1) reviewFromRejected.push(rl);
+      return;
+    }
+    if (out.indexOf(id) === -1) out.push(id);
+  });
+  return { ids: out, reviewFromRejected: reviewFromRejected };
+}
+
+function aiStripAiMarks() {
+  document.querySelectorAll('#modChips .chip.is-ai-checked').forEach(b => {
+    b.classList.remove('is-ai-checked');
+    b.removeAttribute('data-ai-checked');
+    const sp = b.querySelector('.ai-chip-badge');
+    if (sp) sp.remove();
+  });
+  state.aiMods.clear();
+}
+
+function aiResetModSync() {
+  aiStripAiMarks();
+  AI_MOD_SYNC.applied = false;
+  AI_MOD_SYNC.reviewLabels = [];
+  AI_MOD_SYNC.suggestedTypeId = '';
+  AI_MOD_SYNC.suggestedTypeName = '';
+  AI_MOD_SYNC.typeMismatch = false;
+  const bar = el('aiModBar');
+  if (bar) { bar.hidden = true; bar.innerHTML = ''; }
+}
+
+function aiClearChipAiMark(b, id) {
+  if (!b) return;
+  b.classList.remove('is-ai-checked');
+  b.removeAttribute('data-ai-checked');
+  const sp = b.querySelector('.ai-chip-badge');
+  if (sp) sp.remove();
+  if (id) state.aiMods.delete(id);
+  updateAiModBarCount();
+}
+
+function aiMarkChip(id) {
+  const b = aiModChip(id);
+  if (!b) return false;
+  b.classList.add('on', 'is-ai-checked');
+  b.setAttribute('data-ai-checked', '1');
+  if (!b.querySelector('.ai-chip-badge')) {
+    const sp = document.createElement('span');
+    sp.className = 'ai-chip-badge';
+    sp.textContent = 'AI';
+    sp.setAttribute('aria-label', 'AI가 영상에서 확인해 자동 체크');
+    b.appendChild(sp);
+  }
+  return true;
+}
+
+function aiModBarMainHtml(n) {
+  if (n > 0) {
+    return '🤖 AI가 영상에서 확인한 <b>' + n + '건</b>을 자동 체크했어요 · 미확인 항목(방향지시등·과속 등)은 직접 확인해 주세요';
+  }
+  return '🤖 AI가 자동 체크한 수정요소가 없어요 · 미확인 항목(방향지시등·과속 등)은 직접 확인해 주세요';
+}
+
+function updateAiModBarCount() {
+  const bar = el('aiModBar');
+  if (!bar || !AI_MOD_SYNC.applied) return;
+  const main = bar.querySelector('.ai-mod-bar-main');
+  if (main) main.innerHTML = aiModBarMainHtml(state.aiMods.size);
+}
+
+function renderAiModBar() {
+  const bar = el('aiModBar');
+  if (!bar) return;
+  if (!AI_MOD_SYNC.applied) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.innerHTML = '<div class="ai-mod-bar-main">' + aiModBarMainHtml(state.aiMods.size) + '</div>' +
+    (AI_MOD_SYNC.reviewLabels.length
+      ? '<div class="ai-mod-bar-review-head">직접 확인·보정이 필요한 항목</div><ul class="ai-mod-review">' + AI_MOD_SYNC.reviewLabels.map(l => '<li>' + escHtml(l) + '</li>').join('') + '</ul>'
+      : '') +
+    (AI_MOD_SYNC.typeMismatch
+      ? '<div class="ai-mod-bar-note" id="aiModTypeNote">⚠ 수동 계산기의 사고 유형이 AI 제안(' + escHtml(AI_MOD_SYNC.suggestedTypeName) + ')과 달라요 — 분석서의 「🧮 수동 계산기에 유형 반영」을 누르면 유형과 자동 체크가 함께 반영됩니다.</div>'
+      : '');
+  bar.hidden = false;
+}
+
+function aiSuggestedTypeId(r) {
+  const text = ((r && r.accidentType) || '') + ' ' + ((r && r.summary) || '');
+  for (let i = 0; i < AI_TO_TYPE.length; i++) {
+    const re = AI_TO_TYPE[i][0], id = AI_TO_TYPE[i][1];
+    if (re.test(text) && ACCIDENT_TYPES.some(t => t.id === id)) return id;
+  }
+  return '';
+}
+
+function aiSyncModifiers(report, opts) {
+  opts = opts || {};
+  // abstain(식별 불가 · 판독 보류)이면 자동 체크 0건 · 기존 체크는 건드리지 않는다.
+  if (!report || aiIsAbstainReport(report)) { aiResetModSync(); return { checked: 0 }; }
+  // 이전 AI 자동 체크 항목은 새 분석 결과로 교체(사용자가 직접 체크한 항목은 유지)
+  state.aiMods.forEach(id => {
+    state.mods.delete(id);
+    const b = aiModChip(id);
+    if (b) b.classList.remove('on');
+  });
+  aiStripAiMarks();
+  const dm = report.detectedModifiers;
+  if (!dm || typeof dm !== 'object' || Array.isArray(dm)) { aiResetModSync(); renderRatio(); return { checked: 0 }; }
+
+  const v = aiValidModifierIds(dm.checkedIds);
+  const reviewLabels = [];
+  (Array.isArray(dm.reviewLabels) ? dm.reviewLabels : []).forEach(x => {
+    const l = typeof x === 'string' ? x.trim().slice(0, 80) : '';
+    if (l && reviewLabels.indexOf(l) === -1) reviewLabels.push(l);
+  });
+  v.reviewFromRejected.forEach(l => { if (reviewLabels.indexOf(l) === -1) reviewLabels.push(l); });
+  AI_MOD_SYNC.reviewLabels = reviewLabels.slice(0, 5);
+  AI_MOD_SYNC.applied = true;
+  const suggested = aiSuggestedTypeId(report);
+  AI_MOD_SYNC.suggestedTypeId = suggested;
+  const st = suggested ? ACCIDENT_TYPES.find(t => t.id === suggested) : null;
+  AI_MOD_SYNC.suggestedTypeName = st ? st.name : '';
+  AI_MOD_SYNC.typeMismatch = !!(suggested && suggested !== state.typeId && !opts.fromApply);
+
+  let added = 0;
+  v.ids.forEach(id => {
+    if (state.mods.has(id)) return; // 사용자가 이미 직접 선택한 항목은 수동 선택으로 남긴다
+    state.mods.add(id);
+    if (aiMarkChip(id)) { state.aiMods.add(id); added++; } else { state.mods.delete(id); }
+  });
+  renderRatio();
+  renderAiModBar();
+  return { checked: added, reviewLabels: AI_MOD_SYNC.reviewLabels.slice(), typeMismatch: AI_MOD_SYNC.typeMismatch };
 }
 
 function saveAiReportHistory(report, meta, evidence) {
