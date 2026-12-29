@@ -203,6 +203,28 @@
     border-radius: 12px;
     padding: 14px;
   }
+  /* ===== 결과 영역(보라 비율 게이지) — AI 생성 전엔 대기 안내 1줄, 생성 후 활성화 ===== */
+  #aiReportHost:empty { display: none; }
+  .ratio-result-card { border: 1.5px solid #7c3aed; }
+  .ratio-pending-text {
+    margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--muted);
+    text-align: center; word-break: keep-all;
+  }
+  .ratio-result-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    margin: 0 0 10px; font-size: 13.5px; font-weight: 800; color: #6d28d9;
+  }
+  .ratio-result-sub { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+  .ratio-toggle-row { display: flex; justify-content: center; margin-top: 10px; }
+  .ratio-manual-toggle {
+    border: 0; background: transparent; padding: 4px 6px; min-height: 28px;
+    font-family: inherit; font-size: 12px; font-weight: 700; color: var(--navy);
+    text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+  }
+  .ratio-manual-toggle[aria-expanded="true"] { color: var(--muted); }
+  @media (prefers-color-scheme: dark) {
+    .ratio-result-head { color: #c4b5fd; }
+  }
   .ratio-labels {
     display: flex; justify-content: space-between; align-items: baseline;
     margin-bottom: 8px;
@@ -1153,9 +1175,22 @@
     </div>
       </div>
 
+    <div class="card" id="accidentAnalysisCard">
+      <div class="sec-title">2. 사고 유형 · 가감(수정)요소 <span class="step">STEP 02</span></div>
+
+      <label class="field-label" for="typeSelect">사고 유형 선택 (손해보험협회 과실비율 인정기준은 참고용)</label>
+      <select id="typeSelect"></select>
+
+      <label class="field-label">수정요소 (A차량 · B차량 · 공통 환경별 선택)</label>
+      <div class="ai-mod-bar" id="aiModBar" role="status" aria-live="polite" hidden></div>
+      <div class="mod-groups" id="modChips"></div>
+      <p class="mod-sym-note">A차량과 B차량에 같은 기준(명백한 선진입 · 방향지시등 미점등 · 급진로변경/급진입 · 초근거리 끼어들기 · 과속 · 이유 없는 급정거 · 중과실)이 각각 따로 적용됩니다. 해당하는 차량의 항목만 골라 주세요.</p>
+      <p class="summary-help" style="margin-top:10px;">※ 난폭운전 · 보복운전 · 보험사기 의심 정황은 상단 탭에서 각각 따로 진단할 수 있습니다.</p>
+    </div>
+
       <!-- ===== AI 자동 판독 ===== -->
       <div class="card ai-card" id="aiCard">
-        <div class="sec-title">2. AI 자동 판독 · 분석서 생성 <span class="step">STEP 02</span></div>
+        <div class="sec-title">3. AI 자동 판독 · 분석서 생성 <span class="step">STEP 03</span></div>
         <p class="summary-help">1번에서 올린 영상 장면으로 AI가 과실비율과 분석서를 작성합니다.</p>
 
         <div id="aiRangeBox" style="display:none; margin-top:10px;">
@@ -1213,18 +1248,14 @@
 
       <div id="aiReportHost"></div>
 
-    <div class="card" id="accidentAnalysisCard">
-      <div class="sec-title">3. 사고 유형 · 예상 과실비율 <span class="step">STEP 03</span></div>
-
-      <label class="field-label" for="typeSelect">사고 유형 선택 (손해보험협회 과실비율 인정기준은 참고용)</label>
-      <select id="typeSelect"></select>
-
-      <label class="field-label">수정요소 (A차량 · B차량 · 공통 환경별 선택)</label>
-      <div class="ai-mod-bar" id="aiModBar" role="status" aria-live="polite" hidden></div>
-      <div class="mod-groups" id="modChips"></div>
-      <p class="mod-sym-note">A차량과 B차량에 같은 기준(명백한 선진입 · 방향지시등 미점등 · 급진로변경/급진입 · 초근거리 끼어들기 · 과속 · 이유 없는 급정거 · 중과실)이 각각 따로 적용됩니다. 해당하는 차량의 항목만 골라 주세요.</p>
-
-      <div class="ratio-panel" style="margin-top:14px;">
+      <!-- ===== 결과 영역 (3번 바로 아래 · AI 생성 전 대기 안내 → 생성 후 보라 비율 게이지 활성화) ===== -->
+      <div class="card ratio-result-card" id="ratioResultCard">
+        <p class="ratio-pending-text" id="ratioPendingText">위 「AI 자동 분석서 생성하기」를 누르면 분석 내용과 예상 과실비율(몇 대 몇)이 여기에 표시됩니다.</p>
+        <div class="ratio-result-head" id="ratioResultHead" hidden>
+          <span class="ratio-result-title">예상 과실비율</span>
+          <span class="ratio-result-sub">수정요소(가·감산) 반영</span>
+        </div>
+        <div class="ratio-panel" id="ratioPanel" hidden>
         <div class="ratio-labels">
           <div class="party-box">
             <span class="party-name" id="labelA">A차량 (본인·블랙박스)</span>
@@ -1289,10 +1320,11 @@
         <div class="disclaimer">
           1차 추정치입니다. 신호 변경 찰나·가시거리·노면 흔적 등에 따라 교통사고감정사의 정밀 판독이 최종 우선합니다.
         </div>
+        </div>
+        <div class="ratio-toggle-row">
+          <button type="button" class="ratio-manual-toggle" id="ratioManualToggle" aria-expanded="false" aria-controls="ratioPanel">수동으로만 바로 계산해 보기</button>
+        </div>
       </div>
-
-      <p class="summary-help">※ 난폭운전 · 보복운전 · 보험사기 의심 정황은 상단 탭에서 각각 따로 진단할 수 있습니다.</p>
-    </div>
 
       <div class="slot" data-slot="info">
     <div class="card" id="infoCard">
@@ -1813,6 +1845,7 @@ function initForm() {
   });
   sel.addEventListener('change', () => {
     state.typeId = sel.value;
+    ratioRevealManual();
     renderRatio();
   });
 
@@ -1923,6 +1956,7 @@ function initForm() {
         if (state.mods.has(m.id)) state.mods.delete(m.id);
         else state.mods.add(m.id);
         b.classList.toggle('on', state.mods.has(m.id));
+        ratioRevealManual();
         renderRatio();
         updateAiModBarCount();
       });
@@ -1938,6 +1972,7 @@ function initForm() {
   el('dtInput').value = now.toISOString().slice(0, 16);
   el('caseCode').textContent = 'CASE-' + now.toISOString().slice(2, 10).replace(/-/g, '');
   renderRatio();
+  ratioApplyReveal();
   renderSpecialAnalysis();
   restoreFraudDraft();
   renderFraudAnalysis();
@@ -2167,6 +2202,54 @@ function renderRatio() {
   if (hwg) hwg.hidden = !HIGHWAY_TYPES.includes(t.id);
   const flg = el('flashGuide');
   if (flg) flg.hidden = !FLASHING_TYPES.includes(t.id);
+}
+
+/* ===== 결과 영역(보라 비율 게이지) 활성화 제어 =====
+ * · 생성 전: 대기 안내 1줄 + '수동으로만 바로 계산해 보기' 토글만 표시 (기본 40%:60% 숫자 숨김)
+ * · '✨ AI 자동 분석서 생성하기' 성공(비-abstain): AI 분석서(#aiReportHost) + .ratio-panel 즉시 활성화
+ * · abstain(식별 불가 · 판독 보류): 비율 게이지는 계속 숨김
+ * · 수동: 토글 버튼 · 사고 유형 변경 · 수정요소 클릭 시 펼쳐서 계산 */
+const RATIO_UI = { revealed: false, hasReport: false, abstain: false };
+
+function ratioApplyReveal() {
+  const card = el('ratioResultCard');
+  const txt = el('ratioPendingText');
+  const head = el('ratioResultHead');
+  const panel = el('ratioPanel');
+  const btn = el('ratioManualToggle');
+  const on = RATIO_UI.revealed;
+  const hiddenByAbstain = RATIO_UI.abstain && !on;
+  if (card) card.hidden = hiddenByAbstain;
+  if (txt) txt.hidden = on || RATIO_UI.hasReport;
+  if (head) head.hidden = !on;
+  if (panel) panel.hidden = !on;
+  if (btn) {
+    btn.hidden = hiddenByAbstain;
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    btn.textContent = on ? '수동 계산기 접기' : '수동으로만 바로 계산해 보기';
+  }
+}
+
+function ratioSetRevealed(on) {
+  RATIO_UI.revealed = !!on;
+  ratioApplyReveal();
+}
+
+function ratioToggleManual() {
+  ratioSetRevealed(!RATIO_UI.revealed);
+}
+
+// 수동 사용자가 유형·수정요소를 직접 만졌을 때 → 수동 계산 결과(보라 비율 게이지)를 바로 펼쳐 보여 준다.
+function ratioRevealManual() {
+  if (!RATIO_UI.revealed) ratioSetRevealed(true);
+}
+
+// AI 판독 성공 직후: abstain이면 비율 게이지는 계속 숨김, 아니면 AI 분석서와 함께 즉시 활성화
+function ratioOnAiResult(report) {
+  RATIO_UI.hasReport = true;
+  RATIO_UI.abstain = aiIsAbstainReport(report);
+  RATIO_UI.revealed = !RATIO_UI.abstain;
+  ratioApplyReveal();
 }
 
 function bindMediaUploader(side) {
@@ -2594,7 +2677,7 @@ function switchTab(name) {
   }
   const tag = el('summaryTabTag');
   if (tag) tag.textContent = TAB_LABEL[name];
-  // 카드 번호·STEP: 교통사고 탭은 1(영상) → 2(AI 자동 판독·분석서 생성 → 분석서 결과) → 3(사고 유형·과실비율) → 4(의뢰인 정보) → 5(요약),
+  // 카드 번호·STEP: 교통사고 탭은 1(영상) → 2(사고 유형·가감(수정)요소) → 3(AI 자동 판독·분석서 생성 → 결과 영역: AI 분석서 + 보라 비율 게이지) → 4(의뢰인 정보) → 5(요약),
   // 난폭운전·보복운전·보험사기 탭은 1(영상) → 2(의뢰인 정보) → 3(탭별 분석) → 4(요약)
   const isAccidentTab = (name === 'accident');
   const setCardLabel = (id, text) => { const n = el(id); if (n) n.textContent = text; };
@@ -4107,7 +4190,8 @@ async function runAiAnalysis() {
     AI_STATE.meta = data.meta || {};
     AI_STATE.evidence = aiEvidenceFromPayload(payload);
     renderAiReport(data.report, AI_STATE.meta, AI_STATE.evidence);
-    aiSyncModifiers(data.report); // 🤖 AI 판독 → 3번 수정요소 자동 체크 연동(abstain이면 자동 체크 0건)
+    aiSyncModifiers(data.report); // 🤖 AI 판독 → 2번 수정요소 자동 체크 연동(abstain이면 자동 체크 0건)
+    ratioOnAiResult(data.report); // 결과 영역: 생성 성공 시 AI 분석서 + 보라 비율 게이지 즉시 활성화(abstain이면 비율 게이지 계속 숨김)
     saveAiReportHistory(data.report, AI_STATE.meta, AI_STATE.evidence);
     const abstainGuide = abstainRes ? aiAbstainGuide(aiAbstainReason(data.report)) : null;
     showToast(abstainRes ? ('식별 불가 · 판독 보류 — ' + (abstainGuide.source ? '원본 MP4/AVI 파일을 올려 주세요.' : '사고 순간 구간을 좁히거나 추가 채널·사진을 올려 주세요.')) : (ownerRun ? 'AI 1차 분석서가 생성되었습니다. (관리자 테스트 모드)' : 'AI 1차 분석서가 생성되었습니다. (오늘 ' + AI_STATE.remaining + '회 남음)'));
@@ -4740,15 +4824,16 @@ function applyAiToCalculator() {
     aiResetModSync();
     const sync = aiSyncModifiers(r, { fromApply: true });
     renderRatio();
+    ratioSetRevealed(true);
     const t = ACCIDENT_TYPES.find(x => x.id === hit);
     showToast('수동 계산기에 "' + t.name + '" 유형을 반영했어요.' + (sync.checked ? ' AI가 확인한 수정요소 ' + sync.checked + '건도 함께 체크했어요.' : ' 가감 항목을 눌러 조정하세요.'));
   } else {
     showToast('수동 계산기에서 가장 가까운 유형을 직접 골라 주세요.');
   }
-  try { el('accidentAnalysisCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+  try { el('ratioResultCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
 }
 
-/* ===== 🤖 AI 판독 → 3번 수정요소 자동 체크 연동 (detectedModifiers) =====
+/* ===== 🤖 AI 판독 → 2번 수정요소 자동 체크 연동 (detectedModifiers) =====
  * · 영상에서 객관적으로 확인된 항목(detectedModifiers.checkedIds)만 자동 체크 + `.is-ai-checked` AI 배지
  * · 정지 프레임 한계로 단정할 수 없는 항목(방향지시등 미점등·과속)은 자동 체크하지 않고 직접 확인 안내
  * · 사용자가 직접 토글하면 AI 배지가 사라지고 수동 보정으로 전환
@@ -4947,6 +5032,8 @@ function initAiAnalyzer() {
   const typeSel = el('typeSelect');
   if (typeSel) typeSel.addEventListener('change', () => { aiTypeTouched = true; });
   el('aiRunBtn').addEventListener('click', runAiAnalysis);
+  const ratioToggle = el('ratioManualToggle');
+  if (ratioToggle) ratioToggle.addEventListener('click', ratioToggleManual);
   const live = el('aiLiveLink');
   if (live) { live.href = AI_LIVE_URL; live.textContent = AI_LIVE_URL; }
   if (AI_IS_STATIC_HOST) el('aiStaticNotice').style.display = 'block';
