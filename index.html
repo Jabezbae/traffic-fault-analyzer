@@ -1153,8 +1153,68 @@
     </div>
       </div>
 
+      <!-- ===== AI 자동 판독 ===== -->
+      <div class="card ai-card" id="aiCard">
+        <div class="sec-title">2. AI 자동 판독 · 분석서 생성 <span class="step">STEP 02</span></div>
+        <p class="summary-help">1번에서 올린 영상 장면으로 AI가 과실비율과 분석서를 작성합니다.</p>
+
+        <div id="aiRangeBox" style="display:none; margin-top:10px;">
+          <label class="field-label" style="margin-top:0;">사고 순간 구간 조정 (선택) — 기본은 영상 전체</label>
+          <div class="ai-range" id="aiRangeRowA" hidden>
+            <div class="ai-range-title" style="color:#1d4ed8;">🎬 A차량 영상 구간</div>
+            <label>시작 <input type="range" id="aiStartA" min="0" max="10" step="0.1" value="0"><span class="ai-range-val" id="aiStartValA">00:00.0</span></label>
+            <label>끝 <input type="range" id="aiEndA" min="0" max="10" step="0.1" value="10"><span class="ai-range-val" id="aiEndValA">00:00.0</span></label>
+          </div>
+          <div class="ai-range" id="aiRangeRowB" hidden>
+            <div class="ai-range-title" style="color:#be123c;">🎥 B차량 영상 구간</div>
+            <label>시작 <input type="range" id="aiStartB" min="0" max="10" step="0.1" value="0"><span class="ai-range-val" id="aiStartValB">00:00.0</span></label>
+            <label>끝 <input type="range" id="aiEndB" min="0" max="10" step="0.1" value="10"><span class="ai-range-val" id="aiEndValB">00:00.0</span></label>
+          </div>
+          <div class="ai-range" id="aiRangeRowW" hidden>
+            <div class="ai-range-title" style="color:#0f766e;">📹 목격 차량 · CCTV 영상 구간</div>
+            <label>시작 <input type="range" id="aiStartW" min="0" max="10" step="0.1" value="0"><span class="ai-range-val" id="aiStartValW">00:00.0</span></label>
+            <label>끝 <input type="range" id="aiEndW" min="0" max="10" step="0.1" value="10"><span class="ai-range-val" id="aiEndValW">00:00.0</span></label>
+          </div>
+          <div class="upload-help" style="margin-top:6px;">슬라이더를 놓으면 그 구간에서 장면을 다시 추출합니다. (영상 1개 10장 · 2개 6장 · 3개 4장 · 4개 3장 · 5개 2장 자동 조절 · 합계 최대 12장. 추가 채널 영상은 영상 전체 구간에서 추출)</div>
+        </div>
+
+        <label class="field-label" for="aiNarrative" style="margin-top:14px;">사고 경위 · 의뢰인 진술</label>
+        <textarea id="aiNarrative" rows="3" placeholder="예: 눈길 1차로 직진 중 2차로 흰색 택시가 좌측으로 진로변경하여 비접촉 회피 사고 발생"></textarea>
+        <p class="upload-help">진술은 참고용입니다. 영상 장면과 다르면 화면에서 확인된 사실을 우선합니다.</p>
+
+        <div class="ai-quota-pill" id="aiQuotaPill" aria-live="polite">오늘 무료 AI 분석: 5회 중 <b id="aiQuotaLeft">5</b>회 남음</div>
+        <button type="button" class="btn btn-primary full-btn ai-run-btn" id="aiRunBtn">✨ AI 자동 분석서 생성하기</button>
+
+        <div class="ai-limit-card" id="aiLimitCard" role="alert">
+          <div class="ai-limit-head">🛡️ 오늘 무료 AI 분석 5회를 모두 사용했습니다</div>
+          <p class="ai-limit-sub">무료 AI 분석은 하루 5회까지 제공되며, 한국시간 자정(00:00)에 다시 5회로 초기화됩니다. 급한 사고는 교통사고감정사 배영근에게 바로 전화로 문의해 주세요.</p>
+          <div class="btn-stack">
+            <span class="ai-limit-name">교통사고감정사 배영근 · 010-5248-7014</span>
+            <a class="btn btn-primary" href="tel:010-5248-7014">📞 전화 상담 · 010-5248-7014</a>
+            <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">✉️ 이메일 복사 · jabezbae@naver.com</button>
+          </div>
+        </div>
+
+        <div class="ai-notice" id="aiStaticNotice" style="display:none;">
+          ⚡ 지금 여는 <b>GitHub Pages 주소</b>는 정적 호스팅이라 AI 판독 서버가 없습니다. 실시간 AI 자동 판독은 아래 Vercel 주소에서 바로 동작합니다.<br>
+          <a id="aiLiveLink" href="https://traffic-fault-analyzer.vercel.app/" target="_blank" rel="noopener">https://traffic-fault-analyzer.vercel.app/</a>
+        </div>
+
+        <div class="ai-progress" id="aiProgress">
+          <ol>
+            <li data-step="1"><span class="dot">1</span><span>장면 추출 확인</span></li>
+            <li data-step="2"><span class="dot">2</span><span>AI 판독 중… (장면을 읽고 과실비율·근거를 정리합니다)</span></li>
+            <li data-step="3"><span class="dot">3</span><span>분석서 작성 완료</span></li>
+          </ol>
+          <div id="aiStatusText"></div>
+        </div>
+        <div class="ai-err" id="aiError"></div>
+      </div>
+
+      <div id="aiReportHost"></div>
+
     <div class="card" id="accidentAnalysisCard">
-      <div class="sec-title">2. 사고 유형 · 예상 과실비율 <span class="step">STEP 02</span></div>
+      <div class="sec-title">3. 사고 유형 · 예상 과실비율 <span class="step">STEP 03</span></div>
 
       <label class="field-label" for="typeSelect">사고 유형 선택 (손해보험협회 과실비율 인정기준은 참고용)</label>
       <select id="typeSelect"></select>
@@ -1233,66 +1293,6 @@
 
       <p class="summary-help">※ 난폭운전 · 보복운전 · 보험사기 의심 정황은 상단 탭에서 각각 따로 진단할 수 있습니다.</p>
     </div>
-
-      <!-- ===== AI 자동 판독 ===== -->
-      <div class="card ai-card" id="aiCard">
-        <div class="sec-title">3. AI 자동 판독 · 분석서 생성 <span class="step">STEP 03</span></div>
-        <p class="summary-help">1번에서 올린 영상 장면으로 AI가 과실비율과 분석서를 작성합니다.</p>
-
-        <div id="aiRangeBox" style="display:none; margin-top:10px;">
-          <label class="field-label" style="margin-top:0;">사고 순간 구간 조정 (선택) — 기본은 영상 전체</label>
-          <div class="ai-range" id="aiRangeRowA" hidden>
-            <div class="ai-range-title" style="color:#1d4ed8;">🎬 A차량 영상 구간</div>
-            <label>시작 <input type="range" id="aiStartA" min="0" max="10" step="0.1" value="0"><span class="ai-range-val" id="aiStartValA">00:00.0</span></label>
-            <label>끝 <input type="range" id="aiEndA" min="0" max="10" step="0.1" value="10"><span class="ai-range-val" id="aiEndValA">00:00.0</span></label>
-          </div>
-          <div class="ai-range" id="aiRangeRowB" hidden>
-            <div class="ai-range-title" style="color:#be123c;">🎥 B차량 영상 구간</div>
-            <label>시작 <input type="range" id="aiStartB" min="0" max="10" step="0.1" value="0"><span class="ai-range-val" id="aiStartValB">00:00.0</span></label>
-            <label>끝 <input type="range" id="aiEndB" min="0" max="10" step="0.1" value="10"><span class="ai-range-val" id="aiEndValB">00:00.0</span></label>
-          </div>
-          <div class="ai-range" id="aiRangeRowW" hidden>
-            <div class="ai-range-title" style="color:#0f766e;">📹 목격 차량 · CCTV 영상 구간</div>
-            <label>시작 <input type="range" id="aiStartW" min="0" max="10" step="0.1" value="0"><span class="ai-range-val" id="aiStartValW">00:00.0</span></label>
-            <label>끝 <input type="range" id="aiEndW" min="0" max="10" step="0.1" value="10"><span class="ai-range-val" id="aiEndValW">00:00.0</span></label>
-          </div>
-          <div class="upload-help" style="margin-top:6px;">슬라이더를 놓으면 그 구간에서 장면을 다시 추출합니다. (영상 1개 10장 · 2개 6장 · 3개 4장 · 4개 3장 · 5개 2장 자동 조절 · 합계 최대 12장. 추가 채널 영상은 영상 전체 구간에서 추출)</div>
-        </div>
-
-        <label class="field-label" for="aiNarrative" style="margin-top:14px;">사고 경위 · 의뢰인 진술</label>
-        <textarea id="aiNarrative" rows="3" placeholder="예: 눈길 1차로 직진 중 2차로 흰색 택시가 좌측으로 진로변경하여 비접촉 회피 사고 발생"></textarea>
-        <p class="upload-help">진술은 참고용입니다. 영상 장면과 다르면 화면에서 확인된 사실을 우선합니다.</p>
-
-        <div class="ai-quota-pill" id="aiQuotaPill" aria-live="polite">오늘 무료 AI 분석: 5회 중 <b id="aiQuotaLeft">5</b>회 남음</div>
-        <button type="button" class="btn btn-primary full-btn ai-run-btn" id="aiRunBtn">✨ AI 자동 분석서 생성하기</button>
-
-        <div class="ai-limit-card" id="aiLimitCard" role="alert">
-          <div class="ai-limit-head">🛡️ 오늘 무료 AI 분석 5회를 모두 사용했습니다</div>
-          <p class="ai-limit-sub">무료 AI 분석은 하루 5회까지 제공되며, 한국시간 자정(00:00)에 다시 5회로 초기화됩니다. 급한 사고는 교통사고감정사 배영근에게 바로 전화로 문의해 주세요.</p>
-          <div class="btn-stack">
-            <span class="ai-limit-name">교통사고감정사 배영근 · 010-5248-7014</span>
-            <a class="btn btn-primary" href="tel:010-5248-7014">📞 전화 상담 · 010-5248-7014</a>
-            <button type="button" class="btn copy-email-btn" data-email="jabezbae@naver.com">✉️ 이메일 복사 · jabezbae@naver.com</button>
-          </div>
-        </div>
-
-        <div class="ai-notice" id="aiStaticNotice" style="display:none;">
-          ⚡ 지금 여는 <b>GitHub Pages 주소</b>는 정적 호스팅이라 AI 판독 서버가 없습니다. 실시간 AI 자동 판독은 아래 Vercel 주소에서 바로 동작합니다.<br>
-          <a id="aiLiveLink" href="https://traffic-fault-analyzer.vercel.app/" target="_blank" rel="noopener">https://traffic-fault-analyzer.vercel.app/</a>
-        </div>
-
-        <div class="ai-progress" id="aiProgress">
-          <ol>
-            <li data-step="1"><span class="dot">1</span><span>장면 추출 확인</span></li>
-            <li data-step="2"><span class="dot">2</span><span>AI 판독 중… (장면을 읽고 과실비율·근거를 정리합니다)</span></li>
-            <li data-step="3"><span class="dot">3</span><span>분석서 작성 완료</span></li>
-          </ol>
-          <div id="aiStatusText"></div>
-        </div>
-        <div class="ai-err" id="aiError"></div>
-      </div>
-
-      <div id="aiReportHost"></div>
 
       <div class="slot" data-slot="info">
     <div class="card" id="infoCard">
@@ -2594,7 +2594,7 @@ function switchTab(name) {
   }
   const tag = el('summaryTabTag');
   if (tag) tag.textContent = TAB_LABEL[name];
-  // 카드 번호·STEP: 교통사고 탭은 1(영상) → 2(사고 유형·과실비율) → 3(AI 자동 판독) → 4(의뢰인 정보) → 5(요약),
+  // 카드 번호·STEP: 교통사고 탭은 1(영상) → 2(AI 자동 판독·분석서 생성 → 분석서 결과) → 3(사고 유형·과실비율) → 4(의뢰인 정보) → 5(요약),
   // 난폭운전·보복운전·보험사기 탭은 1(영상) → 2(의뢰인 정보) → 3(탭별 분석) → 4(요약)
   const isAccidentTab = (name === 'accident');
   const setCardLabel = (id, text) => { const n = el(id); if (n) n.textContent = text; };
@@ -4107,7 +4107,7 @@ async function runAiAnalysis() {
     AI_STATE.meta = data.meta || {};
     AI_STATE.evidence = aiEvidenceFromPayload(payload);
     renderAiReport(data.report, AI_STATE.meta, AI_STATE.evidence);
-    aiSyncModifiers(data.report); // 🤖 AI 판독 → 2번 수정요소 자동 체크 연동(abstain이면 자동 체크 0건)
+    aiSyncModifiers(data.report); // 🤖 AI 판독 → 3번 수정요소 자동 체크 연동(abstain이면 자동 체크 0건)
     saveAiReportHistory(data.report, AI_STATE.meta, AI_STATE.evidence);
     const abstainGuide = abstainRes ? aiAbstainGuide(aiAbstainReason(data.report)) : null;
     showToast(abstainRes ? ('식별 불가 · 판독 보류 — ' + (abstainGuide.source ? '원본 MP4/AVI 파일을 올려 주세요.' : '사고 순간 구간을 좁히거나 추가 채널·사진을 올려 주세요.')) : (ownerRun ? 'AI 1차 분석서가 생성되었습니다. (관리자 테스트 모드)' : 'AI 1차 분석서가 생성되었습니다. (오늘 ' + AI_STATE.remaining + '회 남음)'));
@@ -4748,7 +4748,7 @@ function applyAiToCalculator() {
   try { el('accidentAnalysisCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
 }
 
-/* ===== 🤖 AI 판독 → 2번 수정요소 자동 체크 연동 (detectedModifiers) =====
+/* ===== 🤖 AI 판독 → 3번 수정요소 자동 체크 연동 (detectedModifiers) =====
  * · 영상에서 객관적으로 확인된 항목(detectedModifiers.checkedIds)만 자동 체크 + `.is-ai-checked` AI 배지
  * · 정지 프레임 한계로 단정할 수 없는 항목(방향지시등 미점등·과속)은 자동 체크하지 않고 직접 확인 안내
  * · 사용자가 직접 토글하면 AI 배지가 사라지고 수동 보정으로 전환
