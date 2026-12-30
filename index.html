@@ -2983,7 +2983,7 @@ function aiFileRangeFor(ch) {
   const dur = Number(ch && ch.duration) || 0;
   if (!(dur > 0.3)) return null;
   let anchor = null;
-  const a = aiFirstImpactAnchor(ch.audioEvents || []);
+  const a = aiFirstImpactAnchor(ch.audioEvents || [], ch.motionSummary || null);
   if (a && isFinite(a.t)) anchor = Number(a.t);
   else if (ch.impactInfo && ch.impactInfo.peakTime != null && isFinite(Number(ch.impactInfo.peakTime))) anchor = Number(ch.impactInfo.peakTime);
   else anchor = dur / 2;
@@ -3430,9 +3430,14 @@ function aiU8ToBase64(bytes) {
 function aiClipRangeFor(ch) {
   const dur = Number(ch && ch.duration) || 0;
   if (!(dur > 0.3)) return null;
-  let anchor = null, source = 'center';
-  const a = aiFirstImpactAnchor(ch.audioEvents || []);
-  if (a && isFinite(a.t)) { anchor = Number(a.t); source = 'audio-anchor'; }
+  let anchor = null, source = 'center', evEnd = null;
+  const a = aiFirstImpactAnchor(ch.audioEvents || [], ch.motionSummary || null);
+  if (a && isFinite(a.t)) {
+    anchor = Number(a.t); source = 'audio-anchor';
+    // 충돌음 이벤트 꼬리까지 클립에 담는다(32606: 9.1~11.8초 충돌음 → 05.6~11.6초, 최대 6.0초 유지)
+    const e = a.ev && Number(a.ev.endSec);
+    if (isFinite(e) && e > anchor) evEnd = e;
+  }
   else if (ch.impactInfo && ch.impactInfo.peakTime != null && isFinite(Number(ch.impactInfo.peakTime))) {
     anchor = Number(ch.impactInfo.peakTime); source = 'impact-' + (ch.impactInfo.kind || 'visual');
   } else {
@@ -3440,7 +3445,7 @@ function aiClipRangeFor(ch) {
   }
   anchor = Math.min(dur, Math.max(0, anchor));
   let start = Math.max(0, anchor - AI_CLIP.beforeSec);
-  let end = Math.min(dur, anchor + AI_CLIP.afterSec);
+  let end = Math.min(dur, Math.max(anchor + AI_CLIP.afterSec, evEnd || 0));
   if (end - start < AI_CLIP.minSpanSec) {
     end = Math.min(dur, start + AI_CLIP.minSpanSec);
     if (end - start < AI_CLIP.minSpanSec) start = Math.max(0, end - AI_CLIP.minSpanSec);
@@ -4917,6 +4922,20 @@ const AI_IMPACT_ANCHOR = {
   strongRatio: 5.0,
   strongPeak: 0.3,
   minGapSec: 0.3,
+  // 충돌 이벤트 우선순위 점수(2026-12-31): 시간상 첫 이벤트(예: 32606의 2.4초 노면 턱)를 무조건 잡지 않고
+  // 클리핑(+100) · 지속시간(최대 3초×20) · ratio(최대 20×5) · 주행→정차 전환 직전/주변(+80, stopAt-4.0~stopAt+1.0)으로 점수화한다.
+  // 최고점 이벤트가 클리핑이고 85% 이상 점수의 클리핑 이벤트가 2개 이상이면 그중 가장 이른 시각(32094 10.1초 유지).
+  score: {
+    clippedBonus: 100,
+    durationWeight: 20,
+    durationCapSec: 3.0,
+    ratioWeight: 5,
+    ratioCap: 20,
+    stopBonus: 80,
+    stopWindowBeforeSec: 4.0,
+    stopWindowAfterSec: 1.0,
+    peerRatio: 0.85
+  },
   // 우선순위 순(장수가 적으면 앞에서부터): 0=1차 충격 · -1.0=직전 통과/사각지대 진입 · +1.5=2차 충격/정차 · -2.0=접근 · -3.5=접근 초기 · base=초기/정차 기준
   slots: [
     { off: 0 }, { off: -1.0 }, { off: 1.5 }, { off: -2.0 }, { off: -3.5 }, { base: true },
@@ -4924,8 +4943,43 @@ const AI_IMPACT_ANCHOR = {
   ]
 };
 
-// audioEvents(시간순)에서 1차 앵커를 고른다 — 첫 번째 유의미한 충격음(ratio >= 5.0 또는 peak >= 0.3), 없으면 가장 큰 이벤트
-function aiFirstImpactAnchor(events) {
+// motionSummary.segments 에서 '이동(주행·저속 이동) → 정차' 전환 시각(초) 목록
+function aiMotionStopTransitions(motionSummary) {
+  const out = [];
+  if (!motionSummary || !Array.isArray(motionSummary.segments)) return out;
+  for (let i = 1; i < motionSummary.segments.length; i++) {
+    const prev = motionSummary.segments[i - 1], cur = motionSummary.segments[i];
+    if (!prev || !cur || cur.label !== '정차') continue;
+    if (prev.label !== '주행' && prev.label !== '저속 이동') continue;
+    const t = Number(cur.startSec);
+    if (isFinite(t)) out.push(t);
+  }
+  return out;
+}
+
+// 충격음 이벤트 1개의 우선순위 점수 — 클리핑 · 지속시간 · ratio · 정차 전환 주변 여부
+function aiImpactEventScore(ev, stopTimes) {
+  const cfg = AI_IMPACT_ANCHOR.score;
+  const start = Number(ev.startSec) || 0;
+  const endRaw = Number(ev.endSec);
+  const end = isFinite(endRaw) ? Math.max(start, endRaw) : start;
+  const dur = Math.min(cfg.durationCapSec, Math.max(0, end - start));
+  const ratio = Math.min(cfg.ratioCap, Math.max(0, Number(ev.ratio) || 0));
+  let s = dur * cfg.durationWeight + ratio * cfg.ratioWeight;
+  if (ev.clipped === true) s += cfg.clippedBonus;
+  const stops = Array.isArray(stopTimes) ? stopTimes : [];
+  for (let i = 0; i < stops.length; i++) {
+    if (end >= stops[i] - cfg.stopWindowBeforeSec && start <= stops[i] + cfg.stopWindowAfterSec) { s += cfg.stopBonus; break; }
+  }
+  return s;
+}
+
+// audioEvents(시간순)에서 1차 앵커를 고른다.
+// 후보 = 유의미한 충격음(ratio >= 5.0 또는 peak >= 0.3), 없으면 전체 이벤트.
+// 점수 최고 이벤트를 고르되, 그 이벤트가 클리핑이고 85% 이상 동급 클리핑이 여러 개면 가장 이른 시각을 고른다.
+//  · 32606: 2.4~2.6초(4.9배·비클리핑) vs 9.1~11.8초(6.1배·클리핑, 정차 11.7초 직전) → 9.1초
+//  · 32094: 10.1~10.5초(58배·클리핑) vs 11.3~11.6초(58배·클리핑, 정차 10.9초 주변) → 동급 → 10.1초
+function aiFirstImpactAnchor(events, motionSummary, opts) {
   if (!Array.isArray(events) || !events.length) return null;
   const list = events.filter(e => e && isFinite(Number(e.startSec)));
   if (!list.length) return null;
@@ -4938,9 +4992,21 @@ function aiFirstImpactAnchor(events) {
     });
     return { t: Number(best.startSec), ev: best };
   }
-  let first = strong[0];
-  strong.forEach(e => { if (Number(e.startSec) < Number(first.startSec)) first = e; });
-  return { t: Number(first.startSec), ev: first };
+  const stopTimes = aiMotionStopTransitions(motionSummary);
+  const scored = strong.map(e => ({ e: e, s: aiImpactEventScore(e, stopTimes) }));
+  let top = scored[0];
+  scored.forEach(x => {
+    if (x.s > top.s || (x.s === top.s && Number(x.e.startSec) < Number(top.e.startSec))) top = x;
+  });
+  let pick = top;
+  if (top.e.clipped === true) {
+    const peers = scored.filter(x => x.e.clipped === true && x.s >= top.s * AI_IMPACT_ANCHOR.score.peerRatio);
+    if (peers.length >= 2) {
+      pick = peers[0];
+      peers.forEach(x => { if (Number(x.e.startSec) < Number(pick.e.startSec)) pick = x; });
+    }
+  }
+  return { t: Number(pick.e.startSec), ev: pick.e, score: pick.s, stopTimes: stopTimes };
 }
 
 function aiImpactAnchorTimestamps(anchorT, start, end, count) {
@@ -5034,11 +5100,18 @@ async function extractAiFrames(ch) {
     try { audioPeak = await audioP; } catch (e) { audioPeak = null; }
     if (ch.gen !== gen || aiGetChannel(ch.id) !== ch) return;
     ch.audioEvents = (audioPeak && Array.isArray(audioPeak.events)) ? audioPeak.events : [];
-    audioAnchor = aiFirstImpactAnchor(ch.audioEvents); // 첫 유의미한 충격음(예: 10.1초) — 가장 큰 단일 피크(11.6초)가 아님
+    // A차량 구간별 주행 상태 실측(정차 → 출발/이동 → 정차) — 방금 모은 프레임 변화량 재활용(추가 디코딩 0ms)
+    // 충돌음 앵커를 고르기 전에 먼저 계산해 '주행 → 정차' 전환 시각을 앵커 점수에 넣는다(32606: 11.7초 정차 직전 9.1~11.8초 충돌음 선택).
+    let prelimMotion = null;
+    try {
+      if (motionTrack.mad && motionTrack.sampleTimes) {
+        prelimMotion = aiMotionSummaryFromSamples(motionTrack.sampleTimes, motionTrack.mad, { endSec: end });
+      }
+    } catch (e) { prelimMotion = null; }
+    audioAnchor = aiFirstImpactAnchor(ch.audioEvents, prelimMotion); // 점수제: 클리핑·지속시간·ratio·정차 전환 주변(예: 32094 10.1초 · 32606 9.1초)
     if (audioAnchor) { focusTime = audioAnchor.t; focusKind = 'audio'; }
     else if (audioPeak && audioPeak.peakTime != null) { focusTime = audioPeak.peakTime; focusKind = 'audio'; }
     else if (impact && impact.peakTime != null) { focusTime = impact.peakTime; focusKind = impact.kind || 'visual'; }
-    // A차량 구간별 주행 상태 실측(정차 → 출발/이동 → 정차) — 방금 모은 프레임 변화량 재활용(추가 디코딩 0ms)
     try {
       if (motionTrack.mad && motionTrack.sampleTimes) {
         ch.motionSummary = aiMotionSummaryFromSamples(motionTrack.sampleTimes, motionTrack.mad, {

@@ -155,6 +155,84 @@ function ok(name, cond, detail) {
   ok('정적 마크업 중복 id 없음', dup.length === 0, dup.join(', '));
 }
 
+// ---- 8) 충격음 앵커 점수제 회귀(32606 · 32094 실측 시나리오 · 실 Gemini 0회) ----
+{
+  const slice = (startMarker, endMarker) => {
+    const a = html.indexOf(startMarker);
+    if (a < 0) return '';
+    const b = html.indexOf(endMarker, a);
+    return b > a ? html.slice(a, b) : '';
+  };
+  const anchorCode = slice('const AI_IMPACT_ANCHOR = {', '\nfunction aiImpactAnchorTimestamps(');
+  const motionCode = slice('const AI_MOTION_SUMMARY = {', '\n// 분석서·프롬프트 공용 요약 문자열');
+  const clipCode = slice('const AI_CLIP = {', '\n/* ---- 🎞️ 블랙박스 원본') +
+    '\n' + slice('function aiClipRangeFor(', '\nfunction aiVideoClipBadgeText(');
+  let api = null;
+  try {
+    api = new Function(anchorCode + '\n' + motionCode + '\n' + clipCode +
+      '\nreturn { aiFirstImpactAnchor: aiFirstImpactAnchor, aiMotionSummaryFromSamples: aiMotionSummaryFromSamples, aiClipRangeFor: aiClipRangeFor };')();
+  } catch (e) {
+    ok('앵커 점수 함수 추출', false, String(e && e.message || e));
+  }
+  ok('앵커 점수 함수 추출', !!(api && api.aiFirstImpactAnchor && api.aiMotionSummaryFromSamples && api.aiClipRangeFor));
+
+  // 샘플 시각/디프로 모션 요약 생성(실측 파이프라인과 동일 함수)
+  const buildMotion = (endSec, step, diffAt) => {
+    const times = [];
+    for (let t = 0; t < endSec - 1e-9; t = Math.round((t + step) * 100) / 100) times.push(t);
+    times.push(endSec);
+    const diffs = [];
+    for (let i = 0; i < times.length - 1; i++) diffs.push(diffAt(times[i], times[i + 1]));
+    return api.aiMotionSummaryFromSamples(times, diffs, { endSec: endSec });
+  };
+
+  if (api) {
+    // 32606 실측: 2.4~2.6초(4.9배 비클리핑) vs 9.1~11.8초(6.1배 클리핑) · 0.0~11.7초 주행 → 11.7~20.0초 정차
+    const ev32606 = [
+      { startSec: 2.4, endSec: 2.6, peakSec: 2.5, peak: 0.6, ratio: 4.9, clipped: false },
+      { startSec: 9.1, endSec: 11.8, peakSec: 10.2, peak: 1, ratio: 6.1, clipped: true },
+      { startSec: 12.2, endSec: 12.2, peakSec: 12.2, peak: 1, ratio: 5.2, clipped: true },
+      { startSec: 14.8, endSec: 15.4, peakSec: 15.0, peak: 1, ratio: 5.2, clipped: true },
+      { startSec: 19.1, endSec: 19.3, peakSec: 19.2, peak: 0.5, ratio: 5.0, clipped: false }
+    ];
+    const ms32606 = buildMotion(20.0, 0.9, (a, b) => (b <= 11.7 ? 20 : 1));
+    ok('32606 모션 요약: 0.0~11.7초 주행 → 11.7~20.0초 정차',
+      !!ms32606 && ms32606.segments.length === 2 &&
+      ms32606.segments[0].label === '주행' && ms32606.segments[0].startSec === 0 && ms32606.segments[0].endSec === 11.7 &&
+      ms32606.segments[1].label === '정차' && ms32606.segments[1].startSec === 11.7 && ms32606.segments[1].endSec === 20,
+      JSON.stringify(ms32606 && ms32606.segments));
+    const a32606 = api.aiFirstImpactAnchor(ev32606, ms32606);
+    ok('32606 앵커 = 9.1초 (2.4초 절대 선택 금지)', !!a32606 && a32606.t === 9.1 && a32606.ev.startSec === 9.1,
+      JSON.stringify(a32606 && { t: a32606.t, score: a32606.score }));
+    const a32606NoMotion = api.aiFirstImpactAnchor(ev32606, null);
+    ok('32606 앵커: 모션 요약 없어도 9.1초', !!a32606NoMotion && a32606NoMotion.t === 9.1, String(a32606NoMotion && a32606NoMotion.t));
+    const clip32606 = api.aiClipRangeFor({ duration: 20.0, audioEvents: ev32606, motionSummary: ms32606, impactInfo: null });
+    ok('32606 클립 = 05.6~11.6초(9.1~11.8초 충돌음 구간 포함)', !!clip32606 && clip32606.startSec === 5.6 && clip32606.endSec === 11.6 && clip32606.anchorSource === 'audio-anchor',
+      JSON.stringify(clip32606));
+
+    // 32094 실측: 10.1~10.5초(58배 클리핑) vs 11.3~11.6초(58배 클리핑) · 0.0~6.7초 정차 → 6.7~10.9초 주행 → 10.9~20.2초 정차
+    const ev32094 = [
+      { startSec: 10.1, endSec: 10.5, peakSec: 10.3, peak: 1, ratio: 58, clipped: true },
+      { startSec: 11.3, endSec: 11.6, peakSec: 11.5, peak: 1, ratio: 58, clipped: true }
+    ];
+    const ms32094 = buildMotion(20.2, 0.9, (a, b) => (b <= 6.3 ? 1 : (b <= 10.8 ? 20 : 1)));
+    ok('32094 모션 요약: 정차 → 주행 → 정차',
+      !!ms32094 && ms32094.segments.length === 3 &&
+      ms32094.segments[0].label === '정차' && ms32094.segments[1].label === '주행' && ms32094.segments[2].label === '정차',
+      JSON.stringify(ms32094 && ms32094.segments));
+    const a32094 = api.aiFirstImpactAnchor(ev32094, ms32094);
+    ok('32094 앵커 = 10.1초 (동급 클리핑 2개 중 가장 이른 시각 유지)', !!a32094 && a32094.t === 10.1 && a32094.ev.startSec === 10.1,
+      JSON.stringify(a32094 && { t: a32094.t, score: a32094.score }));
+    const a32094v = api.aiFirstImpactAnchor([
+      { startSec: 10.1, endSec: 10.5, peakSec: 10.3, peak: 1, ratio: 64.9, clipped: true },
+      { startSec: 11.3, endSec: 11.6, peakSec: 11.5, peak: 1, ratio: 60.1, clipped: true }
+    ], ms32094);
+    ok('32094(64.9배/60.1배) 앵커 = 10.1초', !!a32094v && a32094v.t === 10.1, String(a32094v && a32094v.t));
+    const clip32094 = api.aiClipRangeFor({ duration: 20.2, audioEvents: ev32094, motionSummary: ms32094, impactInfo: null });
+    ok('32094 클립 = 06.6~12.1초 유지', !!clip32094 && clip32094.startSec === 6.6 && clip32094.endSec === 12.1, JSON.stringify(clip32094));
+  }
+}
+
 const failed = results.filter(r => !r.pass);
 console.log('');
 results.forEach(r => console.log((r.pass ? 'PASS  ' : 'FAIL  ') + r.name + (r.pass ? '' : '  [' + r.detail + ']')));
