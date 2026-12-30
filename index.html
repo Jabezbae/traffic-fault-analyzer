@@ -713,6 +713,18 @@
     background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
   }
   .ai-strip-head .ai-impact-badge.peak { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+  .ai-strip-head .ai-audio-events-badge {
+    order: 6; flex: 0 0 100%; margin-top: 2px; padding: 3px 8px; border-radius: 8px;
+    font-size: 11px; font-weight: 700; line-height: 1.5; text-align: center; word-break: keep-all;
+    background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
+  }
+  .ai-audio-events-note {
+    margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid #f59e0b;
+    background: var(--accent-soft); font-size: 12px; line-height: 1.55; color: var(--text); word-break: keep-all;
+  }
+  .ai-audio-events-note b { display: block; margin-bottom: 2px; }
+  .ai-audio-events-note ul { margin: 0; padding-left: 16px; }
+  .ai-audio-events-note li { margin: 0; }
   .ai-strip-head .ai-range-txt { font-family: 'JetBrains Mono', monospace; font-size: 11px; text-align: right; }
   .ai-strip-head .ai-range-txt.ai-status-txt { font-family: inherit; font-size: 12px; color: var(--text); line-height: 1.4; word-break: keep-all; max-width: 72%; }
   .ai-strip { display: flex; gap: 6px; overflow-x: auto; margin-top: 6px; padding-bottom: 4px; max-width: 100%; }
@@ -3629,6 +3641,8 @@ function onAiMediaLoaded(ch, file, url) {
   ch.gen += 1;
   const gen = ch.gen;
   ch.frames = [];
+  ch.audioEvents = [];
+  aiSetAudioEventsBadge(ch, []);
   ch.mode = ch.isVideo ? 'native' : 'photo';
   ch.file = file;
   ch.autoTried = false;
@@ -3807,9 +3821,11 @@ function aiAutoConvertVideo(ch, file, gen, reason) {
         // AVI 직행 스틸샷: 원본 File.arrayBuffer로 오디오 충격음 스캔 가능 여부만 확인(실패 시 조용히 '균등 샘플링')
         ch.impactInfo = { peakTime: null, kind: 'uniform' };
         aiSetImpactBadge(ch, '균등 샘플링', false);
+        aiSetAudioEventsBadge(ch, []);
         if (ch.file) {
           aiAudioImpactScan(ch.file, 0, ch.duration || 0).then(ap => {
             if (ch.gen !== gen || ch.frames !== res.frames || ch.mode !== 'frames') return;
+            if (ap) aiSetAudioEventsBadge(ch, ap.events || []);
             if (ap && ap.peakTime != null) {
               ch.impactInfo = { peakTime: ap.peakTime, kind: 'audio', peakScore: ap.peakLevel, median: ap.median, samples: ap.samples };
               aiSetImpactBadge(ch, '🔊 충격음 감지: ' + aiFmtTs(ap.peakTime) + ' (장면 직접 추출)', true);
@@ -3997,6 +4013,110 @@ function aiAudioPeakFromBuffer(buf, start, end) {
   return { peakTime: envT[bestI], peakLevel: best, median: median, ratio: median > 0 ? best / median : 99, samples: env.length };
 }
 
+/* ---- ①-2 오디오 충격음 '구간' 목록 — 연속 클러스터링으로 주요 충격음 최대 5개 (Web Audio API · 100% 기기 안) ----
+ * aiAudioPeakFromBuffer(단일 피크)와 같은 20ms 창·중위값을 쓰되, 기준(ratio >= 3.0 · peak >= 0.06)을 넘는 창을
+ * 0.3초 미만 간격으로 묶어 하나의 충격음 구간 { startSec, endSec, peakSec, peak, ratio, clipped }로 만든다.
+ * (정확히 0.3초 간격은 서로 다른 충격음으로 분리 — 예: 10.0~10.4초 '쿵' 과 11.3~11.5초 '쿵' 을 따로 잡기 위함)
+ * 구간 양 끝은 최대 피크의 50% 미만인 약한 꼬리를 잘라 '실제 충격 핵심 구간'만 남긴다. 피크(배수) 큰 순 상위 5개 → 시간순 정렬. */
+const AI_AUDIO_EVENT_SCAN = {
+  windowSec: 0.02,
+  absFloor: 0.06,     // 최소 피크 진폭(0~1)
+  ratioMin: 3.0,      // 평상시(중위값) 대비 배수
+  clipLevel: 0.98,    // 풀스케일 클리핑 판정
+  mergeGapSec: 0.3,   // 이 간격(초) 미만이면 같은 충격음으로 병합 · 정확히 0.3초는 별개로 분리
+  trimRatio: 0.5,     // 클러스터 양 끝의 약한 꼬리(최대 피크의 50% 미만) 제거
+  relativeFloor: 0.25, // 가장 큰 충격음 피크의 25% 미만인 미세 소음(도로·풍절음 변동 등)은 '주요 충격음'에서 제외
+  edgeMargin: 0.5,    // 시작·끝 0.5초 여유(첫 프레임 클릭·종료음 제외)
+  maxEvents: 5        // 최대 추출 개수
+};
+
+function aiAudioEventsFromBuffer(buf, opts) {
+  opts = opts || {};
+  if (!buf || typeof buf.getChannelData !== 'function' || !buf.sampleRate) return [];
+  const sr = buf.sampleRate, chN = Math.min(2, buf.numberOfChannels || 0);
+  if (!sr || !chN) return [];
+  const dur = buf.duration || (buf.length / sr);
+  const startIn = opts.start, endIn = opts.end;
+  const s0 = Math.max(0, startIn || 0);
+  const e0 = Math.min(dur, (endIn == null || endIn <= startIn) ? dur : endIn);
+  if (!(e0 - s0 >= 0.5)) return [];
+  const win = Math.max(1, Math.round(sr * AI_AUDIO_EVENT_SCAN.windowSec));
+  const i0 = Math.floor(s0 * sr), i1 = Math.min(buf.length, Math.floor(e0 * sr));
+  const chans = [];
+  for (let c = 0; c < chN; c++) chans.push(buf.getChannelData(c));
+  const env = [], starts = [];
+  for (let s = i0; s + win <= i1; s += win) {
+    let peak = 0;
+    for (let c = 0; c < chN; c++) {
+      const d = chans[c];
+      for (let i = s; i < s + win; i++) { const v = d[i] < 0 ? -d[i] : d[i]; if (v > peak) peak = v; }
+    }
+    env.push(peak); starts.push(s);
+  }
+  if (env.length < 8) return [];
+  const sorted = env.slice().sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const thresh = Math.max(AI_AUDIO_EVENT_SCAN.absFloor, median * AI_AUDIO_EVENT_SCAN.ratioMin, median + 0.04);
+  const margin = AI_AUDIO_EVENT_SCAN.edgeMargin;
+  const stepSec = win / sr;
+  const mergeSteps = Math.round(AI_AUDIO_EVENT_SCAN.mergeGapSec / stepSec); // 15창 = 0.30초
+  // ① 기준을 넘는 창만 후보로
+  const cand = [];
+  for (let i = 0; i < env.length; i++) {
+    const t = (starts[i] + win / 2) / sr;
+    if (t < s0 + margin || t > e0 - margin) continue;
+    if (env[i] >= thresh) cand.push(i);
+  }
+  if (!cand.length) return [];
+  // ② 연속 클러스터링(간격 < 0.3초 병합)
+  const clusters = [];
+  let cur = [cand[0]];
+  for (let k = 1; k < cand.length; k++) {
+    if (cand[k] - cand[k - 1] < mergeSteps) cur.push(cand[k]);
+    else { clusters.push(cur); cur = [cand[k]]; }
+  }
+  clusters.push(cur);
+  // ③ 클러스터별 구간·피크·배수·클리핑 (양 끝 약한 꼬리 트림)
+  const built = clusters.map(list => {
+    let peak = 0, peakI = list[0];
+    list.forEach(i => { if (env[i] > peak) { peak = env[i]; peakI = i; } });
+    const keep = peak * AI_AUDIO_EVENT_SCAN.trimRatio;
+    let a = 0, b = list.length - 1;
+    while (a < b && env[list[a]] < keep) a++;
+    while (b > a && env[list[b]] < keep) b--;
+    const first = list[a], last = list[b];
+    const startSec = Math.max(s0, starts[first] / sr);
+    const endSec = Math.min(e0, (starts[last] + win) / sr);
+    const ratio = median > 0 ? peak / median : 99;
+    return {
+      startSec: Math.round(startSec * 100) / 100,
+      endSec: Math.round(endSec * 100) / 100,
+      peakSec: Math.round(((starts[peakI] + win / 2) / sr) * 100) / 100,
+      peak: Math.min(1, Math.round(peak * 10000) / 10000), // 디코더에 따라 1.0을 살짝 넘는 오버슈트가 있어 0~1로 클램프
+      ratio: Math.round(ratio * 10) / 10,
+      clipped: peak >= AI_AUDIO_EVENT_SCAN.clipLevel
+    };
+  });
+  const maxPeak = built.reduce((m, e) => Math.max(m, e.peak), 0);
+  const events = built.filter(e => e.peak >= maxPeak * AI_AUDIO_EVENT_SCAN.relativeFloor);
+  // ④ 피크(배수) 내림차순 상위 최대 5개 → 시간순 정렬
+  events.sort((x, y) => (y.peak - x.peak) || (y.ratio - x.ratio) || (x.startSec - y.startSec));
+  return events.slice(0, AI_AUDIO_EVENT_SCAN.maxEvents).sort((x, y) => x.startSec - y.startSec);
+}
+
+// 충격음 구간 요약 문자열 — 예: 10.1~10.5초(58.4배·클리핑), 11.3~11.6초(58.4배·클리핑)
+function aiAudioEventRangeText(ev) {
+  if (!ev) return '';
+  const f1 = v => (Math.round((Number(v) || 0) * 10) / 10).toFixed(1);
+  const r = Number(ev.ratio);
+  return f1(ev.startSec) + '~' + f1(ev.endSec) + '초(' + (Number.isFinite(r) ? r.toFixed(1) : '?') + '배' + (ev.clipped ? '·클리핑' : '') + ')';
+}
+
+function aiAudioEventsSummaryText(events) {
+  if (!Array.isArray(events) || !events.length) return '';
+  return '🔊 충격음 실측: ' + events.slice(0, AI_AUDIO_EVENT_SCAN.maxEvents).map(aiAudioEventRangeText).join(', ');
+}
+
 // File/Blob(또는 ArrayBuffer)에서 오디오 트랙을 decodeAudioData로 고속 스캔.
 // 무음·오디오 없음·AVI 등 미지원 컨테이너·디코딩 실패·용량/예산 초과 → 예외 없이 null(조용히 ②·③ 폴백).
 async function aiAudioImpactScan(fileOrBuffer, start, end) {
@@ -4024,7 +4144,11 @@ async function aiAudioImpactScan(fileOrBuffer, start, end) {
     });
     try { if (ctx.close) ctx.close(); } catch (e) {}
     if (!decoded) return null;
-    return aiAudioPeakFromBuffer(decoded, start, end);
+    const peak = aiAudioPeakFromBuffer(decoded, start, end);
+    const events = aiAudioEventsFromBuffer(decoded, { start: start, end: end });
+    if (!peak) return null;
+    peak.events = events; // 같은 디코딩 버퍼에서 구간 목록까지 함께 추출(단일 피크 호환 유지)
+    return peak;
   } catch (e) { return null; }
 }
 
@@ -4198,6 +4322,18 @@ function aiSetImpactBadge(ch, text, isPeak) {
   b.classList.toggle('peak', !!isPeak);
 }
 
+// 충격음 실측 구간 배지 — 예: "🔊 충격음 실측: 10.1~10.5초(58.4배·클리핑), 11.3~11.6초(58.4배·클리핑)"
+function aiSetAudioEventsBadge(ch, events) {
+  ch.audioEvents = Array.isArray(events) ? events.slice(0, AI_AUDIO_EVENT_SCAN.maxEvents) : [];
+  ch.audioEventSummary = aiAudioEventsSummaryText(ch.audioEvents);
+  const d = chDom(ch);
+  if (!d.head) return;
+  let b = d.head.querySelector('.ai-audio-events-badge');
+  if (!ch.audioEventSummary) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('span'); b.className = 'ai-audio-events-badge'; d.head.appendChild(b); }
+  b.textContent = ch.audioEventSummary;
+}
+
 async function extractAiFrames(ch) {
   const vid = ch.videoEl;
   if (!ch.isVideo || !ch.url || !vid || aiGetChannel(ch.id) !== ch) return;
@@ -4213,6 +4349,7 @@ async function extractAiFrames(ch) {
   const cap = aiFrameCapFor(ch.id);
   const count = Math.max(1, Math.min(cap, Math.max(4, Math.round(span / 1.2) + 2)));
   aiSetImpactBadge(ch, '');
+  aiSetAudioEventsBadge(ch, []);
   setAiStripNote(ch, '장면 추출 중…');
   try { vid.pause(); } catch (e) {}
 
@@ -4227,6 +4364,7 @@ async function extractAiFrames(ch) {
     if (ch.gen !== gen || aiGetChannel(ch.id) !== ch) return;
     try { audioPeak = await audioP; } catch (e) { audioPeak = null; }
     if (ch.gen !== gen || aiGetChannel(ch.id) !== ch) return;
+    ch.audioEvents = (audioPeak && Array.isArray(audioPeak.events)) ? audioPeak.events : [];
     if (audioPeak && audioPeak.peakTime != null) { focusTime = audioPeak.peakTime; focusKind = 'audio'; }
     else if (impact && impact.peakTime != null) { focusTime = impact.peakTime; focusKind = impact.kind || 'visual'; }
   }
@@ -4261,6 +4399,7 @@ async function extractAiFrames(ch) {
     : { peakTime: null, kind: 'uniform' };
   renderAiStrip(ch, aiFmtTs(start) + ' ~ ' + aiFmtTs(end));
   aiSetImpactBadge(ch, aiImpactBadgeText(focusTime, focusKind), focusTime != null);
+  aiSetAudioEventsBadge(ch, ch.audioEvents || []);
   renderChannelSummary();
 }
 
@@ -4452,7 +4591,12 @@ function aiPayloadToBody(cur, narrative, hints) {
     photos: cur.photos.map(p => ({ label: p.label, dataUrl: p.dataUrl, roleTag: p.roleTag || '미분류' })),
     narrative: narrative,
     accidentTypeHint: hints.accidentTypeHint,
-    placeHint: hints.placeHint
+    placeHint: hints.placeHint,
+    // 오디오 충격음 실측 구간(브라우저 Web Audio 파형 분석 · 기기 안) — 서버 channels[].audioEvents 정규화 스키마와 일치
+    audioEvents: cur.channels.reduce((acc, c) => acc.concat((Array.isArray(c.audioEvents) ? c.audioEvents : []).slice(0, AI_AUDIO_EVENT_SCAN.maxEvents).map(e => ({
+      role: c.role, angle: aiSafeAngle(c.role, c.angle),
+      startSec: e.startSec, endSec: e.endSec, peak: e.peak, ratio: e.ratio, clipped: !!e.clipped
+    }))), [])
   };
 }
 
@@ -4464,7 +4608,8 @@ function aiPayloadFrameCount(payload) {
 async function aiBuildPayload(liveChannels, photos, narrative, hints) {
   const clone = chs => chs.map(c => ({
     id: c.id, role: c.role, angle: c.angle, primary: c.primary,
-    frames: c.frames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl }))
+    frames: c.frames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
+    audioEvents: (Array.isArray(c.audioEvents) ? c.audioEvents : []).map(e => ({ startSec: e.startSec, endSec: e.endSec, peakSec: e.peakSec, peak: e.peak, ratio: e.ratio, clipped: !!e.clipped }))
   }));
   let cur = {
     channels: clone(liveChannels),
@@ -4662,15 +4807,18 @@ async function runAiAnalysis() {
 }
 
 function aiEvidenceFromPayload(payload) {
+  const allAudio = Array.isArray(payload.audioEvents) ? payload.audioEvents : [];
+  const audioFor = (role, angle) => allAudio.filter(e => e && e.role === role && e.angle === angle);
   const channels = [];
-  if (payload.aFrames.length) channels.push({ role: 'A', angle: payload.aAngle || '전방', primary: true, frames: payload.aFrames });
-  if (payload.bFrames.length) channels.push({ role: 'B', angle: payload.bAngle || '전방', primary: true, frames: payload.bFrames });
-  if (payload.wFrames.length) channels.push({ role: 'W', angle: payload.wAngle || '전방', primary: true, frames: payload.wFrames });
+  if (payload.aFrames.length) channels.push({ role: 'A', angle: payload.aAngle || '전방', primary: true, frames: payload.aFrames, audioEvents: audioFor('A', payload.aAngle || '전방') });
+  if (payload.bFrames.length) channels.push({ role: 'B', angle: payload.bAngle || '전방', primary: true, frames: payload.bFrames, audioEvents: audioFor('B', payload.bAngle || '전방') });
+  if (payload.wFrames.length) channels.push({ role: 'W', angle: payload.wAngle || '전방', primary: true, frames: payload.wFrames, audioEvents: audioFor('W', payload.wAngle || '전방') });
   (payload.extraChannels || []).forEach(ch => {
-    if (ch.frames && ch.frames.length) channels.push({ role: ch.role, angle: ch.angle, primary: false, frames: ch.frames });
+    if (ch.frames && ch.frames.length) channels.push({ role: ch.role, angle: ch.angle, primary: false, frames: ch.frames, audioEvents: audioFor(ch.role, ch.angle) });
   });
   return {
     channels: channels,
+    audioEvents: allAudio,
     photos: (payload.photos || []).map(p => ({ timestamp: p.label + (p.roleTag && p.roleTag !== '미분류' ? ' · ' + p.roleTag : ''), label: p.label, roleTag: p.roleTag || '미분류', dataUrl: p.dataUrl }))
   };
 }
@@ -4686,12 +4834,26 @@ function aiEvidenceHtml(evidence) {
   if (evidence.photos && evidence.photos.length) rows.push({ label: '현장·파손 사진', frames: evidence.photos });
   if (!rows.length) return '';
   return '<section class="ai-sec ai-evidence-sec"><h3>🖼 판독에 사용된 장면</h3>' +
+    aiEvidenceAudioHtml(evidence) +
     '<p class="ai-evidence-hint no-print">장면을 탭하면 크게 볼 수 있어요. 크게 본 화면에서 ← 이전 · 다음 → 으로 같은 채널의 다른 장면도 넘겨 볼 수 있습니다.</p>' +
     rows.map(r =>
       '<h4>' + escHtml(r.label) + ' · ' + r.frames.length + '장</h4><div class="ai-evidence-strip" data-ai-evidence-label="' + escHtml(r.label) + '">' +
       r.frames.map((f, i) => '<button type="button" class="ai-thumb ai-evidence-thumb" aria-label="' + escHtml(r.label + ' ' + f.timestamp + ' 장면 크게 보기 (' + (i + 1) + '/' + r.frames.length + ')' ) + '"><img src="' + f.dataUrl + '" alt="' + escHtml(r.label + ' ' + f.timestamp) + '"><span>' + escHtml(f.timestamp) + '</span></button>').join('') +
       '</div>'
     ).join('') + '</section>';
+}
+
+/* 충격음 실측 요약 — 「판독에 사용된 장면」 상단 (감지된 채널만 표시) */
+function aiEvidenceAudioHtml(evidence) {
+  const chs = Array.isArray(evidence.channels) ? evidence.channels : [];
+  const lines = [];
+  chs.forEach(ch => {
+    if (!ch || !Array.isArray(ch.audioEvents) || !ch.audioEvents.length) return;
+    const who = ch.role === 'A' ? 'A차량' : (ch.role === 'B' ? 'B차량' : '목격·CCTV');
+    lines.push('<li>' + escHtml(who + ' · ' + (ch.angle || '전방')) + ' — ' + escHtml(ch.audioEvents.map(aiAudioEventRangeText).join(', ')) + '</li>');
+  });
+  if (!lines.length) return '';
+  return '<div class="ai-audio-events-note" id="aiAudioEventsNote"><b>🔊 충격음 실측(브라우저 Web Audio 파형 분석)</b><ul>' + lines.join('') + '</ul></div>';
 }
 
 /* ===== 판독 장면 라이트박스 (같은 채널 안에서 이전/다음 이동) ===== */
