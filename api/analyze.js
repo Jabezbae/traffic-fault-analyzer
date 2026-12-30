@@ -42,6 +42,33 @@ const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 // 무료 등급 혼잡으로 503·타임아웃이 반복됐다. 무료 등급 일일 20회로 적으므로 실패하면 500 RPD Flash-Lite 로 자동 폴백한다.
 const PRIMARY_MODEL = process.env.GEMINI_PRIMARY_MODEL || 'gemini-3-flash-preview';
 const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
+// ---- 2026-12-31 2단계 구조화 판독(v2-2stage) + 대표님 전용 상위 모델 라우팅 + Google Files API ----
+// 일반 방문자: GEMINI_API_KEY + PUBLIC_GEMINI_MODEL(기본 gemini-3-flash-preview) — 기존 동작 그대로.
+// 대표님(ownerBypass) 또는 ENABLE_PAID_PUBLIC=1: GEMINI_PAID_API_KEY(유료 티어 키)가 설정돼 있으면
+// 유료 키 + OWNER_GEMINI_MODEL(기본 gemini-2.5-pro)로 먼저 시도한다. 유료 키가 없으면 기존 무료 키·모델로 안전 폴백.
+const PUBLIC_MODEL = process.env.PUBLIC_GEMINI_MODEL || PRIMARY_MODEL;
+const OWNER_MODEL = process.env.OWNER_GEMINI_MODEL || 'gemini-2.5-pro';
+const OWNER_MODEL_TIMEOUT_MS = 42000;          // gemini-2.5-pro(thinking) 여유 — 폴백 몫 11~12초를 남긴다
+const OWNER_MODEL_MAX_OUTPUT_TOKENS = 16384;   // thinking 토큰 포함 여유(기본 8192는 thinking에서 잘릴 수 있음)
+const PAID_PUBLIC_ENABLED = process.env.ENABLE_PAID_PUBLIC === '1';
+const FAULT_TABLE_LIB = require('../lib/faultTable.js');
+const FAULT_TABLE = FAULT_TABLE_LIB.FAULT_TABLE;
+const FAULT_TABLE_KEYS = FAULT_TABLE_LIB.FAULT_TABLE_KEYS;
+const faultTableEntry = FAULT_TABLE_LIB.faultTableEntry;
+const FAULT_TOLERANCE_DEFAULT = FAULT_TABLE_LIB.FAULT_TOLERANCE_DEFAULT;
+const PIPELINE_VERSION = 'v2-2stage';
+// ---- Google Files API (원본급 영상) ----
+// 대표님/유료 라우트에서만 사용: POST /api/upload-video 가 resumable 업로드 세션 URL을 발급 →
+// 브라우저가 Google Files API에 직접 원본 영상(최대 20MB)을 PUT → 분석 요청에 fileUri 전달 →
+// 서버가 Gemini generateContent에 fileData(fileUri + 구간 videoMetadata)로 첨부하고 분석 직후 DELETE로 즉시 삭제한다.
+const FILES_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/files';
+const GEMINI_FILE_URI_RE = /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/files\/([A-Za-z0-9_-]{3,128})$/;
+const MAX_VIDEO_FILES = 3;
+const VIDEO_FILE_MIMES = ['video/mp4', 'video/quicktime', 'video/webm', 'video/3gpp', 'video/mov'];
+const VIDEO_FILE_MAX_BYTES = 20 * 1024 * 1024;
+const FILE_READY_WAIT_MS = 8000;      // 영상 처리(PROCESSING) 대기 상한 — 넘으면 클립 폴백
+const FILE_READY_POLL_MS = 1200;
+const FILE_API_TIMEOUT_MS = 5000;
 const MAX_BODY_CHARS = 4.2 * 1024 * 1024; // Vercel 4.5MB 요청 제한보다 조금 아래
 const MAX_FRAMES_PER_SIDE = 12;
 const MAX_VIDEO_CHANNELS = 5;        // A + B + 목격·CCTV(추가 채널 포함) 합계 영상 채널 상한
@@ -539,6 +566,27 @@ const RESPONSE_SCHEMA = {
       },
       required: ['checkedIds', 'reviewLabels'],
       propertyOrdering: ['checkedIds', 'reviewLabels']
+    },
+    sceneFacts: {
+      type: 'OBJECT',
+      description: '2단계 구조화 판독 1단계 — 영상에서 관찰된 사실만 구조화한 사실 카드(규칙 35). 과실비율 숫자는 여기서 정하지 않는다. abstain=true이면 모든 문자열은 빈 문자열, 배열은 빈 배열, 숫자는 0, contactConfirmed=false, suggestedTypeKey="unknown"으로 둔다',
+      properties: {
+        roadLayout: { type: 'STRING', description: '도로 구조 (예: 편도 2차로 직선로 · 사거리 교차로 · 회전교차로 · 주차장 통로). 영상에서 확인된 것만, 불명이면 "확인 불가"' },
+        signalStateA: { type: 'STRING', description: 'A차량 진행 방향 신호 상태: 녹색 / 적색 / 황색 / 녹색 좌회전 화살표 / 적색점멸 / 황색점멸 / 무신호 / 확인 불가 중 하나' },
+        signalStateB: { type: 'STRING', description: 'B차량 진행 방향 신호 상태: 녹색 / 적색 / 황색 / 녹색 좌회전 화살표 / 적색점멸 / 황색점멸 / 무신호 / 확인 불가 중 하나' },
+        relevantVehiclesCount: { type: 'INTEGER', description: '이 사고에 직접 관련된 차량 수(충돌·접촉·회피 대상. 무관하게 지나가는 차량은 제외) 0~10' },
+        irrelevantPassingVehicles: { type: 'ARRAY', description: '사고와 무관하게 지나간 차량·보행자 목록 (예: "좌측 차로 통과 구급차 — 충돌 무관"). 충돌 상대(B)와 절대 혼동하지 말 것. 없으면 빈 배열, 최대 5개', items: { type: 'STRING' } },
+        aManeuver: { type: 'STRING', description: 'A차량의 핵심 기동 (예: 직진 / 비보호 좌회전 / 진로변경 / 정차 후 출발 / 후진 / 합류). 영상에서 확인된 것만, 불명이면 "확인 불가"' },
+        bManeuver: { type: 'STRING', description: 'B차량(충돌 상대)의 핵심 기동 (예: 직진 / 좌회전 / 진로변경 / 정차 후 출발 / 후진 / 합류). 불명이면 "확인 불가"' },
+        entrySideB: { type: 'STRING', description: 'B차량이 A차량 기준 어느 방향에서 접근·진입했는지 (예: 전방 좌측 9시 방향 / 우측 3시 방향 / 후방 / 대향 / 확인 불가)' },
+        impactMomentSec: { type: 'NUMBER', nullable: true, description: '충돌·접촉 추정 시각(초, 영상 시작 기준). 확인 불가면 null' },
+        contactConfirmed: { type: 'BOOLEAN', description: '영상에서 실제 접촉·추돌이 확인되면 true. 비접촉 정황이거나 접촉 장면이 프레임에 없으면 false' },
+        suggestedTypeKey: { type: 'STRING', enum: FAULT_TABLE_KEYS.concat(['unknown']), description: '[표준 과실비율표] 49개 사고유형 key 중 이 사고에 가장 부합하는 것 하나. 명확하지 않으면 "unknown". 목록: ' + FAULT_TABLE.map(e => e.key + '=' + e.name + '(' + e.baseA + ':' + e.baseB + ')').join(' / ') },
+        evidenceSummary: { type: 'STRING', description: '위 사실판단의 영상 근거 한두 문장 (어느 프레임/영상의 무엇을 보고 판단했는지)' },
+        uncertaintyFlags: { type: 'ARRAY', description: '판독 불확실성 플래그 목록 (예: "신호 색 불명", "B차량 영상 없음", "충돌 지점 프레임 미포착", "단일 채널"). 확실하면 빈 배열, 최대 8개', items: { type: 'STRING' } }
+      },
+      required: ['roadLayout', 'signalStateA', 'signalStateB', 'relevantVehiclesCount', 'irrelevantPassingVehicles', 'aManeuver', 'bManeuver', 'entrySideB', 'impactMomentSec', 'contactConfirmed', 'suggestedTypeKey', 'evidenceSummary', 'uncertaintyFlags'],
+      propertyOrdering: ['roadLayout', 'signalStateA', 'signalStateB', 'relevantVehiclesCount', 'irrelevantPassingVehicles', 'aManeuver', 'bManeuver', 'entrySideB', 'impactMomentSec', 'contactConfirmed', 'suggestedTypeKey', 'evidenceSummary', 'uncertaintyFlags']
     }
   },
   required: [
@@ -548,7 +596,7 @@ const RESPONSE_SCHEMA = {
     'isMultiVehicle', 'multiVehicleNote', 'evidencePreservation', 'physicalDamageAnalysis',
     'opticalLimitations', 'investigationGuidance', 'speedDistanceNote', 'recommendedForensicTools',
     'faultBasis', 'highwayReview', 'majorityFaultCheck',
-    'twoWheelOrPmReview', 'pedestrianAvoidability', 'detectedModifiers'
+    'twoWheelOrPmReview', 'pedestrianAvoidability', 'detectedModifiers', 'sceneFacts'
   ],
   propertyOrdering: [
     'summary', 'faultA', 'faultB', 'abstain', 'faultRatioWithheld', 'ratioA', 'ratioB', 'abstainReason', 'requiredMaterials',
@@ -557,7 +605,7 @@ const RESPONSE_SCHEMA = {
     'isMultiVehicle', 'multiVehicleNote', 'evidencePreservation', 'physicalDamageAnalysis',
     'opticalLimitations', 'investigationGuidance', 'speedDistanceNote', 'recommendedForensicTools',
     'faultBasis', 'highwayReview', 'majorityFaultCheck',
-    'twoWheelOrPmReview', 'pedestrianAvoidability', 'detectedModifiers'
+    'twoWheelOrPmReview', 'pedestrianAvoidability', 'detectedModifiers', 'sceneFacts'
   ]
 };
 
@@ -643,6 +691,99 @@ function parseVideoClips(list) {
     });
   });
   return out;
+}
+
+/* ---- 🎞 Google Files API 원본급 영상(fileUri) 수신·검증 ----
+ * 브라우저가 POST /api/upload-video 로 받은 resumable 세션 URL에 원본 영상을 직접 PUT한 뒤
+ * 분석 요청에 videoFiles:[{ role, angle, fileUri, mimeType, startSec, endSec }] (또는 최상위 fileUri/fileMimeType)로 전달한다.
+ *  · fileUri는 반드시 Google Generative Language Files API URI 형식(https://generativelanguage.googleapis.com/v1beta/files/<id>)만 허용
+ *  · 최대 3개 · role A|B|W · MIME 화이트리스트 · 같은 role|angle 중복은 먼저 온 것만
+ *  · 실제 접근 가능 여부(ACTIVE 상태)는 유료 키로 resolveFilesForAnalysis()가 확인한다(실패 시 조용히 5.5초 클립 폴백) */
+function parseGeminiFileUri(uri) {
+  if (typeof uri !== 'string') return null;
+  const m = GEMINI_FILE_URI_RE.exec(uri.trim());
+  if (!m) return null;
+  return { fileId: m[1], fileUri: 'https://generativelanguage.googleapis.com/v1beta/files/' + m[1] };
+}
+
+function parseVideoFiles(list, singleUri, singleMime) {
+  const out = { files: [], invalid: 0, dropped: 0 };
+  const raw = [];
+  if (Array.isArray(list)) list.slice(0, MAX_VIDEO_FILES + 6).forEach(x => raw.push(x));
+  if (typeof singleUri === 'string' && singleUri.trim()) raw.unshift({ role: 'A', angle: '전방', fileUri: singleUri, mimeType: singleMime });
+  const seen = new Set();
+  raw.forEach(item => {
+    if (out.files.length >= MAX_VIDEO_FILES) { out.dropped++; return; }
+    if (!item || typeof item !== 'object' || Array.isArray(item)) { out.invalid++; return; }
+    const role = typeof item.role === 'string' ? item.role.trim().toUpperCase() : 'A';
+    if (role !== 'A' && role !== 'B' && role !== 'W') { out.invalid++; return; }
+    const parsed = parseGeminiFileUri(item.fileUri);
+    if (!parsed) { out.invalid++; return; }
+    const mime = typeof item.mimeType === 'string' ? item.mimeType.trim().toLowerCase() : '';
+    if (VIDEO_FILE_MIMES.indexOf(mime) < 0) { out.invalid++; return; }
+    const ang = cleanAngle(role, item.angle, '기타');
+    const key = role + '|' + ang;
+    if (seen.has(key)) { out.dropped++; return; }
+    seen.add(key);
+    let s = audioNum(item.startSec, 0, 3600);
+    let e = audioNum(item.endSec, 0, 3600);
+    if (s !== null && e !== null && e < s) { const t = s; s = e; e = t; }
+    if (s !== null && e !== null && !(e - s >= 0.5)) { s = null; e = null; }
+    out.files.push({
+      role: role, angle: ang, fileId: parsed.fileId, fileUri: parsed.fileUri, mimeType: mime,
+      startSec: s === null ? null : Math.round(s * 10) / 10,
+      endSec: e === null ? null : Math.round(e * 10) / 10
+    });
+  });
+  return out;
+}
+
+async function geminiFileFetch(apiKey, url, opts, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs || FILE_API_TIMEOUT_MS);
+  try {
+    const r = await fetch(url, Object.assign({ headers: { 'x-goog-api-key': apiKey } }, opts || {}, { signal: controller.signal }));
+    let body = null;
+    try { const t = await r.text(); body = t ? JSON.parse(t) : null; } catch (e) { body = null; }
+    return { ok: r.ok, status: r.status, body: body };
+  } catch (e) {
+    return { ok: false, status: 599, body: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Files API 파일 상태 확인 — 영상은 업로드 직후 PROCESSING일 수 있어 ACTIVE가 될 때까지 짧게 폴링한다.
+// 반환: { ok: true, mimeType, sizeBytes } | { ok: false, state }
+async function waitForGeminiFile(apiKey, fileId, maxWaitMs) {
+  const started = Date.now();
+  const deadline = started + Math.max(0, maxWaitMs == null ? FILE_READY_WAIT_MS : maxWaitMs);
+  let lastState = '';
+  for (;;) {
+    const r = await geminiFileFetch(apiKey, FILES_API_BASE + '/' + encodeURIComponent(fileId), { method: 'GET' }, FILE_API_TIMEOUT_MS);
+    if (r.ok && r.body) {
+      const st = String(r.body.state || '').toUpperCase();
+      lastState = st;
+      if (st === 'ACTIVE') {
+        const sizeBytes = Number(r.body.sizeBytes);
+        if (Number.isFinite(sizeBytes) && sizeBytes > VIDEO_FILE_MAX_BYTES + 1024 * 1024) return { ok: false, state: 'TOO_LARGE' };
+        return { ok: true, mimeType: String(r.body.mimeType || '').toLowerCase(), sizeBytes: Number.isFinite(sizeBytes) ? sizeBytes : null };
+      }
+      if (st === 'FAILED') return { ok: false, state: 'FAILED' };
+    } else if (r.status === 403 || r.status === 404 || r.status === 400) {
+      return { ok: false, state: 'UNAVAILABLE_' + r.status };
+    }
+    if (Date.now() + FILE_READY_POLL_MS > deadline) return { ok: false, state: lastState || 'PENDING' };
+    await sleepMs(FILE_READY_POLL_MS);
+  }
+}
+
+// 분석 직후 원본 영상 파일 즉시 삭제(best-effort · 실패해도 응답에 영향 없음)
+async function deleteGeminiFile(apiKey, fileId) {
+  try {
+    const r = await geminiFileFetch(apiKey, FILES_API_BASE + '/' + encodeURIComponent(fileId), { method: 'DELETE' }, FILE_API_TIMEOUT_MS);
+    return !!r.ok;
+  } catch (e) { return false; }
 }
 
 function isAllowedOrigin(req) {
@@ -826,7 +967,7 @@ function trimChannelsToTotal(channels, maxTotal) {
   return channels;
 }
 
-function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint, audioEvents, motionSummaries, videoClips }) {
+function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint, audioEvents, motionSummaries, videoClips, videoFiles }) {
   const f1 = v => (Math.round((Number(v) || 0) * 10) / 10).toFixed(1);
   const photoLabels = photos.map(p => '[' + (p.roleTag || '미분류') + '] ' + p.timestamp).join(', ') || '(없음)';
   const audioLines = (audioEvents && audioEvents.length) ? [
@@ -852,6 +993,15 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint,
     '※ 아래 `video/mp4` 클립은 실제 사고 전후 5~6초의 연속 동영상(오디오 포함)이다. 정지 사진 추측이 아닌 실제 차량 속도 변화·일시정지 여부·도로 폭(대로 vs 소로)·진입 타이밍·충격음을 직접 보고 듣고 판독하라.',
     ...(channels.some(ch => clipList.some(c => c.role === ch.role && c.angle === ch.angle) && ch.frames.length) ? ['※ 같은 채널의 정지 장면은 클립을 보조하는 핵심 장면 ' + MAX_CLIP_FRAMES_WITH_CLIP + '장 이하만 함께 첨부했다(타임스탬프 인용 보조용). 연속 동작·속도 변화·정차·소리 판단은 반드시 video/mp4 클립을 우선 기준으로 하라.'] : [])
   ] : [];
+  // 2026-12-31: 🎞 Google Files API 원본급 영상(fileData + 구간 videoMetadata) — 있을 때만 섹션 삽입
+  const fileList = Array.isArray(videoFiles) ? videoFiles : [];
+  const fileLines = fileList.length ? [
+    '',
+    '[🎞 원본급 연속 영상 — Google Files API · 원본 화질(720p~1080p)]',
+    ...fileList.map(f => '- ' + (ROLE_NAME[f.role] || f.role) + ' · ' + f.angle + ' 원본 영상: ' + (f.startSec != null && f.endSec != null ? (f1(f.startSec) + '~' + f1(f.endSec) + '초 구간(' + Number((f.endSec - f.startSec).toFixed(1)) + '초)') : '영상 전체') + ' · ' + f.mimeType + ' · 원본 화질'),
+    '※ 아래 `fileData` 원본급 영상은 앱이 5.5초 저해상도 클립으로 압축하지 않은 원본 화질의 연속 영상이다. 구간이 지정된 경우 그 구간만 제공된다. 차량 종류(구급차·SUV·택시 등)·번호판 판독 가능성·차선·신호 색·도로 폭·속도 변화·정지 여부는 반드시 이 원본급 영상을 우선 기준으로 판단하세요. 같은 채널의 정지 장면과 저해상도 클립은 타임스탬프 인용 보조로만 사용하세요.',
+    '※ 특히 사고와 무관하게 다른 차로를 지나가는 차량(예: 구급차·SUV 등)을 충돌 상대(B차량)로 혼동하지 마세요 — 실제 충돌·접촉 상대만 B차량으로 판단하고, 무관 차량은 sceneFacts.irrelevantPassingVehicles에 분리해 적으세요.'
+  ] : [];
   // 2026-12-30: ratio >= 5.0 또는 clipped === true 인 '강한 충격음'이 실측되면 규칙 34 상단에 강력한 우선 지시를 삽입한다
   // (경량 폴백 모델이 축한 충격음 근거를 무시하고 '식별 불가'로 포기하는 것을 막기 위함).
   const strongAudioEvents = (audioEvents || []).filter(e => e && ((Number(e.ratio) >= 5.0) || e.clipped === true));
@@ -861,15 +1011,25 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint,
     : '';
   const summary = channelSummaryText(channels);
   const clipFor = ch => (clipList.length ? clipList.find(c => c.role === ch.role && c.angle === ch.angle) : null);
+  const fileFor = ch => (fileList.length ? fileList.find(f => f.role === ch.role && f.angle === ch.angle) : null);
   const channelLines = channels.map(ch => {
     const cl = clipFor(ch);
-    const cnt = cl
-      ? (ch.frames.length + '장 + video/mp4 클립(' + f1(cl.startSec) + '~' + f1(cl.endSec) + '초 · ' + (cl.hasAudio ? '오디오 포함' : '오디오 없음') + ')')
-      : (ch.frames.length + '장');
+    const vf = fileFor(ch);
+    const parts = [];
+    if (vf) parts.push('원본급 영상(Google Files API · ' + (vf.startSec != null && vf.endSec != null ? (f1(vf.startSec) + '~' + f1(vf.endSec) + '초') : '전체') + ')');
+    if (cl) parts.push('video/mp4 클립(' + f1(cl.startSec) + '~' + f1(cl.endSec) + '초 · ' + (cl.hasAudio ? '오디오 포함' : '오디오 없음') + ')');
+    const cnt = ch.frames.length + '장' + (parts.length ? ' + ' + parts.join(' + ') : '');
     return '- ' + channelLabel(ch) + (ch.primary ? ' (주 영상)' : ' (추가 채널)') + ': ' + cnt + ' (타임스탬프: ' +
       (ch.frames.map(f => f.timestamp).join(', ') || '(없음)') + ')';
   });
   const orderLine = channels.map(ch => '[' + channelLabel(ch) + ']').join(' → ') + (photos.length ? ' → 현장·파손 사진' : '');
+  // 2단계 구조화 판독 Stage 2 — 서버 코드가 대조할 표준 기본 비율표(49유형)
+  const tableLines = [
+    '',
+    '[표준 과실비율표 — 사고유형 key: 이름 (기본 A:B · 적용 조문)]',
+    ...FAULT_TABLE.map(e => '- ' + e.key + ': ' + e.name + ' (' + e.baseA + ':' + e.baseB + ' · ' + e.law + ')'),
+    '※ 이 표는 손해보험협회 인정기준·법령을 참고한 기본 출발점이다. 2단계(과실비율표 계산)는 서버 코드가 이 기본 비율과 허용 범위(±' + FAULT_TOLERANCE_DEFAULT + '%p)로 당신의 faultA/faultB를 검증·교정한다.'
+  ];
 
   return [
     '당신은 대한민국 교통사고감정사(교통사고 과실비율 판독 전문가)의 판독을 돕는 AI 분석관입니다.',
@@ -914,6 +1074,7 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint,
     '32. 진로변경 사고 정밀 체크(연속·다중 차로변경 · 방향지시등): 진로변경(차로 변경·끼어들기·합류) 정황이 있는 사고는 기준 차로·방향·차로 수를 먼저 확정한 뒤 다음 두 가지를 반드시 점검해 해당 필드에 기재하세요. (가) 연속(다중) 차로변경 여부: 전·후방 프레임에서 해당 차량이 진입을 시작한 출발 차로와 최종적으로 위치한 충돌 차로를 차로선(점선·실선) 개수로 추적해, 2개 차로 이상을 연속으로 변경(예: 3차로 → 1차로)한 경우 단순 진로변경 1회로 뭉뚱그리지 말고 "연속 차로변경(2개 차로 이상)"으로 명시하세요. 이때 ① 진로변경 1회당 안전확인 의무(도로교통법 제19조 제3항) 위반이 반복·가중되고, ② 통상 기본 과실(단순 진로변경 1회) 대비 수정 요소(현저한 과실 가산 검토)에 포함해 faultBasis와 summary에 적으세요. 차로 번호는 영상에서 확인 가능한 차로선·차로 표시로만 판독하고, 차로 수가 불분명하면 추정하지 말고 unverifiedPoints에 "차로 수 판독 불확실"로 적으세요. (나) 방향지시등 점등 여부(도로교통법 제38조 제1항 — 차의 신호): 진로변경 직전 프레임에서 해당 차량의 방향지시등을 "점등" / "미점등" / "미확인" 세 상태 중 하나로 반드시 기재하세요. 이 앱은 20초를 여러 장의 정지 프레임(약 3.3~4초 간격)으로 샘플링하므로 점멸(초당 1~2회)이 프레임 사이에 켜졌다 꺼진 경우 이를 놓칠 수 있습니다. 정지 프레임에 방향지시등 불빛이 보이지 않으면 "미점등"으로 단정하지 말고 "정지 프레임 샘플링 간격상 점멸 여부 미확인 — 원본 연속 프레임 확인 필요"라고 적으세요. 의뢰인 진술에만 미점등 주장이 있고 프레임에서 확인되지 않으면 "진술상 미점등 주장(정지 프레임 한계로 영상 확인 필요)" 형태로 구분하세요. 미점등이 연속 프레임·명확한 프레임에서 확인된 경우에만 도로교통법 제38조 제1항 위반(신호불이행)을 현저한 과실 가산 요소로 faultBasis의 수정 요소에 반영하세요. 이 점검 결과는 keyEvidence·faultBasis·legalBasis(제38조 제1항 — 차의 신호, 방향지시등)·unverifiedPoints에 배분해 기재하고, 진로변경 사고가 아니면 방향지시등 항목을 지어내지 마세요. 이때 연속 차로변경·방향지시등 미점등은 반드시 ① 기본 과실 → ② 가·감산 수정 요소(연속 차로변경·방향지시등 미점등·정체 구간·현저한·중대한 과실, 가산·감산 사유) → ③ 최종 추정 과실비율 순서로 faultBasis에 서술하고, 최종 비율을 먼저 제시한 뒤 가감 요소를 나중에 별도로 적용하는 표현은 쓰지 마세요(③의 최종 추정 과실비율은 faultA·faultB 게이지 숫자와 같아야 함).',
     '33. 2번 수정요소 자동 체크 연동(detectedModifiers): 앱의 "2. 사고 유형 · 가감(수정)요소" 칩과 연동할 detectedModifiers를 작성하세요. ① checkedIds — 영상에서 객관적으로 직접 확인된(프레임에 뚜렷이 보이는) 수정요소 id만 아래 화이트리스트에서 고르세요. · A차량(본인·기준): a_early(A 명백한 선진입 — A -10%) · a_no_blinker(A 방향지시등 미점등 — A +10%) · a_sudden_lane(A 급진로변경/급진입 — A +10%) · a_no_safe_gap(A 초근거리 끼어들기·안전거리 미확보 — A +10%) · a_speed(A 과속 20km/h↑ — A +10%) · a_sudden_stop(A 이유 없는 급제동 — A +20%) · a_gross(A 중과실: 신호·중앙선 등 — A +20%) · a_bus_lane(A 전용차로 위반 — A +10%) · a_no_triangle(A 삼각대·표지 미설치 — A +10%) · a_blindspot_cutin(A 사각지대 끼어들기 — A +10%) · B차량(상대): b_early · b_no_blinker · b_sudden_lane · b_no_safe_gap · b_speed · b_sudden_stop · b_gross · b_bus_lane · b_no_triangle(뜻은 A와 동일, B 차량에 적용) · b_blindspot_cutin(B 사각지대 끼어들기 — B +10%) · 공통·도로 환경(4종 모두 「환경 참고 배지」 · 비율 무변경 — A차량·B차량 어느 한쪽에도 일방 가산하지 않으며, 서행·전방주시 위반 측을 별도 검토): night(야간·악천후 시야불량) · school_zone(어린이·노인보호구역) · icy_road(눈길·빙판 노면 서행 의무) · non_contact(비접촉 사고 — 인과관계·회피 가능성 검토 필요). ② 영상으로 단정할 수 없는 항목은 절대 checkedIds에 넣지 마세요 — 사각지대 끼어들기(a_blindspot_cutin·b_blindspot_cutin)는 사각지대 진입 자체를 단일 채널·정지 프레임만으로 단정할 수 없으므로, 인접 차로에서 해당 차량의 옆·뒤쪽(사각지대)으로 명확히 끼어들어 진입하는 정황이 프레임에서 뚜렷이 확인될 때만 checkedIds에 넣고, 불분명하면 넣지 말고 reviewLabels에 \"사각지대 끼어들기 여부(인접 차로 진입 확인)\"로 적으세요(법적 근거: 도로교통법 제19조 제3항(진로변경 금지)·제23조(끼어들기 금지)). 방향지시등 미점등(a_no_blinker·b_no_blinker)은 정지 프레임 샘플링 간격(약 3.3~4초)상 점멸(초당 1~2회)을 놓칠 수 있어(규칙 32) 점등이 안 보인다는 이유만으로 미점등으로 단정하지 말고, 과속 20km/h↑(a_speed·b_speed)는 속도 보정 근거가 없는 한 넣지 마세요. 이유 없는 급제동(a_sudden_stop·b_sudden_stop — 법적 평가·정지 프레임 불가), 삼각대·표지 미설치(a_no_triangle·b_no_triangle — 프레임 밖 확인 불가), 중과실(a_gross·b_gross — 저해상도 신호·중앙선 오판 위험), 야간·악천후 시야불량(night — 후방 그늘·차고 천장 오판 방지)도 영상만으로 단정할 수 없습니다. 위 11종(방향지시등 미점등·과속·이유 없는 급제동·삼각대 미설치·중과실·야간·악천후 시야불량)은 절대 checkedIds에 넣지 말고 확인 필요 시 reviewLabels로만 전달하세요. 음주·무면허·삼각대 설치 시점처럼 영상만으로 확인되지 않는 항목도 checkedIds에 넣지 마세요. 이런 항목은 reviewLabels에 사용자가 직접 확인·보정할 안내 문자열(예: "방향지시등 미점등(정지 프레임 한계)", "정확한 속도(과속 여부)", "음주·무면허 여부", "삼각대·표지 설치 확인")로 적으세요(최대 5개). ③ checkedIds에는 프레임에서 확실히 보이는 것만 넣고, 조금이라도 불확실하면 넣지 말고 reviewLabels·unverifiedPoints에 남기세요. 확실한 항목이 없으면 checkedIds는 빈 배열로 두세요. ④ abstain=true이면 checkedIds=[], reviewLabels=[]로 두세요. ⑤ checkedIds와 faultBasis의 가·감산 수정 요소 서술은 서로 어긋나면 안 됩니다(영상에서 확인된 가감 사유는 checkedIds와 faultBasis에 일관되게 반영).',
     '34. 충격음·측면 접촉 정황 + 주행 상태 실측 결합 판독(blindSpotAudioContact): ' + strongAudioPriority + '전·후방 블랙박스 화각 밖(차량 옆면 사각지대)에서 생긴 접촉은 정지 사진에 부딪히는 픽셀이 직접 보이지 않을 수 있습니다. ① 위의 [오디오 충격음 실측 근거 — 브라우저 Web Audio 파형 분석]에 충격음(평상시 대비 3배 이상)이 있고, 그 시각 직전·직후(±2~3초)의 프레임에서 인접 차로를 통과하는 차량·근접 차량·정차 변화(차체 자세·속도·진로 변화 포함)가 확인되면, 무조건 abstain(식별 불가 · 판독 보류)으로 포기하지 말고 아래 원칙으로 판독하세요. - 금지 문구: 한 줄 결론(summary)을 "사각지대 접촉 정황"·"인접 차량과의 사각지대 접촉 정황"·"양측 주행 경로 재검토 필요" 같은 상투적·포괄적 복붙 문구로 마무리하지 마세요(두 차량이 각각 어떤 상태였는지가 빠진 빈 껍데기 문장입니다). - 대신 ㉠ [A차량 구간별 주행 상태 실측 — 프레임 배경 변화량 기반]의 실측 구간(정차/저속 이동/주행 시각) ㉡ 전·후방 프레임의 고정 배경 변화(배경이 멈춰 있었는지 움직였는지) ㉢ 상대 차량(B)의 이동 방향(직진·후진·진로변경·회전 등)을 조합해, 한 줄 결론에서 두 차량의 핵심 법적 상태를 구체적으로 명시하세요 — 예: "A차량 우측 가장자리 주정차 후 출발 vs B차량 직진 주행", "A차량 정차 중 피추돌 vs B차량 후진", "A차량 진로변경 vs B차량 직진 주행", "회전교차로 선진입 vs 후진입". - 특히 [정차(≥1.5초) 후 이동 전환 실측](departureAfterStop: true)이 있고 그 직후·도중에 인접 통과 차량과 충격음이 포착되면, "주정차/정차 후 출발·진입" 대 "인접 직진 주행" 관계(도로교통법 제18조/제19조/제38조 — 출발·진입·진로변경 시 안전확인 및 방향지시등)를 한 줄 결론에 우선 반영하세요. - 타임라인(timeline): 인접 차로 통과 시각 → 오디오 충격음 시각 → 정차 시각 순으로 기재(시각은 제공된 프레임 타임스탬프·오디오 충격음 구간·주행 상태 실측 구간을 그대로 사용). - 핵심 정황(keyEvidence): 충격음 실측 수치(시각 구간·평상시 대비 배수·클리핑), 주행 상태 실측 구간(예: 0.0~6.7초 정차 → 6.7~10.9초 주행(출발) → 10.9~20.2초 정차), 그 직전·직후 프레임에서 확인된 인접 차량의 통과·근접·정차 변화. - 미확인·주의 사항(unverifiedPoints): 실제 접촉 부위·파손 여부·상대 차량의 진행 속도·사각지대 내부 동선은 사진만으로 확인되지 않음 — 직접 접촉 픽셀이 프레임에 없는 것은 결론이 아니라 이 항목에 부수 한계로 분리해 적으세요. - 추가 확보 자료(requiredMaterials·expertChecklist): 양측 측면 파손 사진, 상대 차량 블랙박스 영상, 현장 CCTV(또는 주변 상점·건물 영상). ② 다만 오디오 충격음은 "소리가 났다"는 물리적 정황일 뿐 충돌 상대·접촉 부위·과실비율을 직접 증명하지 않으므로, 오디오 충격음만으로 0:100·100:0 같은 극단 과실비율을 단정하지 말고(extremeRatioCaution · 규칙 33의 11종 자동 체크 금지 원칙 그대로 유지) 불확실한 부분은 confidence를 낮게 주어 조건부로 신중히 서술하세요. ③ 만약 오디오 충격음 시각 직전·직후(±2~3초)에 어떠한 인접 차량·움직임도 전혀 없는 노이즈(과속방지턱·문 닫음·빗소리 등)라면 그때는 규칙 30에 따라 abstain=true(식별 불가 · 판독 보류)를 유지하세요. ④ [오디오 충격음 실측 근거] 섹션이 없는 요청(충격음 미감지·오디오 미녹화)에서는 이 규칙을 적용하지 말고 소리가 있었다고 추정하지 마세요. ⑤ [A차량 구간별 주행 상태 실측] 섹션이 없는 요청에서는 A차량의 정차·출발·주행 상태를 추정해 적지 말고, 프레임에서 보이는 배경 변화만으로 서술하세요.',
+    '35. 2단계 구조화 판독 1단계 — sceneFacts(영상 사실 추출) 우선 작성: 과실비율 숫자를 먼저 정하지 말고, 먼저 영상에서 직접 확인된 사실만 sceneFacts에 구조화하세요. ① roadLayout(도로 구조), signalStateA·signalStateB(A·B 진행 방향 신호 상태: 녹색/적색/황색/녹색 좌회전 화살표/적색점멸/황색점멸/무신호/확인 불가), relevantVehiclesCount(이 사고에 직접 관련된 차량 수 — 충돌·접촉·회피 대상만), aManeuver·bManeuver(각 차량의 핵심 기동), entrySideB(B가 접근·진입한 방향), impactMomentSec(충돌 추정 시각 초, 불명이면 null), contactConfirmed(영상에서 실제 접촉·추돌 확인 시 true, 비접촉·미확인이면 false), suggestedTypeKey([표준 과실비율표] 49개 key 중 가장 부합하는 하나, 명확하지 않으면 "unknown"), evidenceSummary(판단 근거 1~2문장), uncertaintyFlags(불확실·미확인 사유 문자열 배열, 확실하면 빈 배열). ② 무관 차량 분리(핵심): 사고와 상관없이 다른 차로를 지나가거나 화면을 스치는 차량·보행자를 반드시 sceneFacts.irrelevantPassingVehicles에 이유와 함께 분리해 적으세요(예: "좌측 차로 통과 구급차 — 충돌 무관", "우측 소로 진입 흰색 SUV — 접촉 없음"). 그 차량을 충돌 상대(B차량)로 착각해 사고 유형·과실비율을 판단하지 마세요. 충돌·접촉·직접 회피 대상이 되는 차량만 B차량으로 다루고, B차량을 특정할 수 없으면 bManeuver="확인 불가", suggestedTypeKey="unknown"으로 신중히 두세요. ③ 2단계(결정론적 과실비율표 계산)는 서버 코드가 [표준 과실비율표]의 기본 비율·적용 조문·허용 범위(±20%p)로 당신이 제시한 faultA/faultB를 검증·교정합니다. faultA/faultB는 ① 기본 과실(표 기준) → ② 가·감산 수정 요소 반영 값으로 작성하되, 기본 비율에서 ±20%p를 크게 벗어나는 임의 숫자를 쓰지 마세요(벗어나면 서버가 표 기준으로 교정하고 faultBasis에 "표준 기본 비율 테이블 교정 적용"을 기록합니다). ④ 극단 비율(0:100·100:0)은 표의 기본 비율 자체가 극단인 유형(신호위반·후미추돌·중앙선 침범·역주행 등)이고 uncertaintyFlags가 비어 있으며 근거가 명백할 때만 허용됩니다. 불확실성 플래그가 하나라도 있으면 극단값을 쓰지 말고 보수적 비율(예: 10:90 또는 90:10)로 쓰세요. ⑤ abstain=true이면 sceneFacts는 빈 값(문자열 "", 배열 [], 숫자 0, contactConfirmed=false, suggestedTypeKey="unknown")으로 두세요.',
     '',
     '[사건 정보]',
     '- 의뢰인 진술: ' + (narrative || '(미입력)'),
@@ -924,25 +1085,44 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint,
     ...audioLines,
     ...motionLines,
     ...clipLines,
+    ...fileLines,
     '- 현장·파손 사진: ' + photos.length + '장 (' + photoLabels + ') — 대괄호 태그는 사용자가 붙인 사진 분류(미분류·A차·B차·C차·제3·보행자·현장)',
+    ...tableLines,
     '',
-    ...(clipList.length
-      ? ['아래 첨부 순서: ' + clipList.map(c => '[' + (ROLE_NAME[c.role] || c.role) + ' · ' + c.angle + ' video/mp4 클립]').join(' → ') + ' → ' + (orderLine || '현장·파손 사진만 제공') + '. 각 첨부 앞 문장으로 채널·순서를 구분합니다.']
-      : ['아래 이미지 순서: ' + (orderLine || '현장·파손 사진만 제공') + '. 각 이미지 앞 문장으로 채널·순서를 구분합니다.'])
+    ...(fileList.length
+      ? ['아래 첨부 순서: ' + fileList.map(f => '[' + (ROLE_NAME[f.role] || f.role) + ' · ' + f.angle + ' 원본급 영상 fileData]').join(' → ') + (clipList.length ? ' → ' + clipList.map(c => '[' + (ROLE_NAME[c.role] || c.role) + ' · ' + c.angle + ' video/mp4 클립]').join(' → ') : '') + ' → ' + (orderLine || '현장·파손 사진만 제공') + '. 각 첨부 앞 문장으로 채널·순서를 구분합니다.']
+      : (clipList.length
+        ? ['아래 첨부 순서: ' + clipList.map(c => '[' + (ROLE_NAME[c.role] || c.role) + ' · ' + c.angle + ' video/mp4 클립]').join(' → ') + ' → ' + (orderLine || '현장·파손 사진만 제공') + '. 각 첨부 앞 문장으로 채널·순서를 구분합니다.']
+        : ['아래 이미지 순서: ' + (orderLine || '현장·파손 사진만 제공') + '. 각 이미지 앞 문장으로 채널·순서를 구분합니다.']))
   ].join('\n');
 }
 
-function buildParts(prompt, channels, photos, videoClips) {
+function buildParts(prompt, channels, photos, videoClips, videoFiles) {
   const parts = [{ text: prompt }];
   const clips = Array.isArray(videoClips) ? videoClips : [];
+  const files = Array.isArray(videoFiles) ? videoFiles : [];
+  // 🎞 Google Files API 원본급 영상 → fileData(fileUri + 구간 videoMetadata) 우선 첨부
+  files.forEach(vf => {
+    const rangeTxt = (vf.startSec != null && vf.endSec != null)
+      ? (Number(vf.startSec).toFixed(1) + '~' + Number(vf.endSec).toFixed(1) + '초 구간 · 원본 화질')
+      : '전체 영상 · 원본 화질';
+    parts.push({ text: '[🎞 ' + (ROLE_NAME[vf.role] || vf.role) + ' · ' + vf.angle + ' 원본급 영상 · Google Files API · ' + rangeTxt + ' · ' + vf.mimeType + ']' });
+    const filePart = { fileData: { mimeType: vf.mimeType, fileUri: vf.fileUri } };
+    if (vf.startSec != null && vf.endSec != null && vf.endSec > vf.startSec) {
+      filePart.videoMetadata = { startOffset: Number(vf.startSec).toFixed(1) + 's', endOffset: Number(vf.endSec).toFixed(1) + 's' };
+    }
+    parts.push(filePart);
+  });
   // 🎬 핵심 5~6초 실영상 클립 → Gemini inline_data(video/mp4) 직접 첨부 (정지 프레임보다 먼저)
+  //    원본급 영상(fileUri)이 이미 첨부된 같은 role·angle 채널의 중복 클립은 건너뜄다.
   clips.forEach(cl => {
+    if (files.some(f => f.role === cl.role && f.angle === cl.angle)) return;
     parts.push({ text: '[🎬 ' + (ROLE_NAME[cl.role] || cl.role) + ' · ' + cl.angle + ' 핵심 영상 클립 · ' + Number(cl.startSec).toFixed(1) + '~' + Number(cl.endSec).toFixed(1) + '초 · video/mp4' + (cl.hasAudio ? ' · 오디오 포함' : ' · 오디오 없음') + ']' });
     parts.push({ inlineData: { mimeType: 'video/mp4', data: cl.dataBase64 } });
   });
   channels.forEach(ch => {
-    const hasClip = clips.some(c => c.role === ch.role && c.angle === ch.angle);
-    const frames = hasClip ? ch.frames.slice(0, MAX_CLIP_FRAMES_WITH_CLIP) : ch.frames; // 클립 있는 채널은 보조 2장까지만
+    const hasClip = clips.some(c => c.role === ch.role && c.angle === ch.angle) || files.some(f => f.role === ch.role && f.angle === ch.angle);
+    const frames = hasClip ? ch.frames.slice(0, MAX_CLIP_FRAMES_WITH_CLIP) : ch.frames; // 클립·원본 있는 채널은 보조 2장까지만
     const label = channelLabel(ch);
     frames.forEach((f, i) => {
       parts.push({ text: '[' + label + ' 프레임 ' + (i + 1) + ' · ' + f.timestamp + ']' });
@@ -956,7 +1136,8 @@ function buildParts(prompt, channels, photos, videoClips) {
   return parts;
 }
 
-async function callGemini(model, apiKey, parts, timeoutMs) {
+async function callGemini(model, apiKey, parts, timeoutMs, opts) {
+  const o = opts || {};
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs || MODEL_TIMEOUT_MS);
   try {
@@ -971,7 +1152,7 @@ async function callGemini(model, apiKey, parts, timeoutMs) {
         generationConfig: {
           temperature: 0.2,
           topP: 0.9,
-          maxOutputTokens: 8192,
+          maxOutputTokens: o.maxOutputTokens || 8192,
           responseMimeType: 'application/json',
           responseSchema: RESPONSE_SCHEMA
         },
@@ -1001,7 +1182,8 @@ function extractJsonText(apiBody) {
   const cand = apiBody.candidates && apiBody.candidates[0];
   if (!cand) return '';
   const parts = (cand.content && cand.content.parts) || [];
-  return parts.map(p => (typeof p.text === 'string' ? p.text : '')).join('').trim();
+  // 2.5 Pro 등 thinking 모델은 thought=true 파트가 함께 올 수 있으므로 최종 응답 텍스트만 합칩니다.
+  return parts.filter(p => !(p && p.thought === true)).map(p => (p && typeof p.text === 'string' ? p.text : '')).join('').trim();
 }
 
 function parseReportJson(text) {
@@ -1091,6 +1273,93 @@ function cleanOneLineSummary(rawSummary, singleChannel, accidentType) {
     t = (at && at !== '식별 불가 (판독 보류)' && at !== '미분류') ? (at + ' — A차량 블랙박스에서 확인된 사실관계 기준 참고 추정') : '';
   }
   return t;
+}
+
+/* ============================================================================
+ * 2단계 구조화 판독 (v2-2stage)
+ *   Stage 1 — LLM이 영상에서 관찰된 사실만 sceneFacts 로 구조화(무관 차량 분리 · 불확실성 플래그 포함)
+ *   Stage 2 — 서버 코드가 lib/faultTable.js 의 표준 기본 비율(49유형 · index.html ACCIDENT_TYPES 와 정합)로
+ *             faultA/faultB 를 검증·교정한다. LLM의 임의 숫자로 10:90 ↔ 100:0 요동치는 구조를 차단.
+ * ========================================================================== */
+const FAULT_TABLE_CORRECTION_NOTE = '표준 기본 비율 테이블 교정 적용';
+
+function normalizeSceneFacts(raw) {
+  const o = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : null;
+  if (!o) return null;
+  const keyRaw = cleanText(o.suggestedTypeKey, 60).toLowerCase();
+  const suggestedTypeKey = faultTableEntry(keyRaw) ? keyRaw : '';
+  let count = Math.round(Number(o.relevantVehiclesCount));
+  if (!Number.isFinite(count)) count = 0;
+  count = Math.max(0, Math.min(10, count));
+  let impact = audioNum(o.impactMomentSec, 0, 3600);
+  return {
+    roadLayout: cleanText(o.roadLayout, 200),
+    signalStateA: cleanText(o.signalStateA, 40),
+    signalStateB: cleanText(o.signalStateB, 40),
+    relevantVehiclesCount: count,
+    irrelevantPassingVehicles: strList(o.irrelevantPassingVehicles, 5, 120),
+    aManeuver: cleanText(o.aManeuver, 120),
+    bManeuver: cleanText(o.bManeuver, 120),
+    entrySideB: cleanText(o.entrySideB, 80),
+    impactMomentSec: impact === null ? null : Math.round(impact * 100) / 100,
+    contactConfirmed: o.contactConfirmed === true || o.contactConfirmed === 'true' || o.contactConfirmed === 1,
+    suggestedTypeKey: suggestedTypeKey,
+    evidenceSummary: cleanText(o.evidenceSummary, 400),
+    uncertaintyFlags: strList(o.uncertaintyFlags, 8, 120)
+  };
+}
+
+// normalized(sceneFacts·faultA·faultB·faultBasis 를 가진 정규화 리포트)를 제자리에서 교정하고 감사 정보를 돌려준다.
+function applyFaultTable(report, sceneFacts) {
+  const info = {
+    typeKey: '', typeName: '', law: '', tableBase: null, tolerance: FAULT_TOLERANCE_DEFAULT,
+    applied: false, corrected: false, extremeGuard: false, original: null, final: null, notes: []
+  };
+  if (!report || report.abstain === true) return info;
+  const a0 = report.faultA, b0 = report.faultB;
+  if (typeof a0 !== 'number' || typeof b0 !== 'number') return info;
+  info.original = [a0, b0];
+  let a = a0, b = b0;
+  const sf = sceneFacts || null;
+  const entry = sf ? faultTableEntry(sf.suggestedTypeKey) : null;
+  const flags = (sf && Array.isArray(sf.uncertaintyFlags)) ? sf.uncertaintyFlags : [];
+  if (entry) {
+    info.typeKey = entry.key; info.typeName = entry.name; info.law = entry.law;
+    info.tableBase = [entry.baseA, entry.baseB];
+    info.tolerance = entry.tolerance || FAULT_TOLERANCE_DEFAULT;
+    info.applied = true;
+    // suggestedTypeKey가 명확하고 불확실성 플래그가 낮을 때(0~1개) 표 허용 범위(±20%p)를 벗어난 숫자를 표 기준으로 교정
+    const lowUncertainty = flags.length <= 1;
+    if (lowUncertainty && Math.abs(a - entry.baseA) > info.tolerance) {
+      a = entry.baseA; b = entry.baseB;
+      info.corrected = true;
+      info.notes.push(FAULT_TABLE_CORRECTION_NOTE + ': ' + entry.name + ' 기준 ' + entry.baseA + ':' + entry.baseB + ' (모델 제안 ' + a0 + ':' + b0 + ', 허용 ±' + info.tolerance + '%p)');
+    }
+  }
+  // 극단 비율 가드: 표 기본이 극단인 유형 + 불확실성 플래그 없음 + 접촉 확인(true)일 때만 허용, 아니면 보수 보정
+  if (a === 0 || b === 0) {
+    const extremeJustified = !!entry && (entry.baseA === 0 || entry.baseB === 0) && flags.length === 0 && !!(sf && sf.contactConfirmed === true);
+    if (!extremeJustified) {
+      const na = a === 0 ? 10 : 90;
+      info.notes.push('극단 비율(' + a + ':' + b + ')은 ' + (!entry ? '표준 유형 근거 부족' : (flags.length ? '불확실성 플래그 ' + flags.length + '건' : '접촉 확인 근거 부족')) + '으로 보수적으로 ' + na + ':' + (100 - na) + ' 보정');
+      a = na; b = 100 - na;
+      info.extremeGuard = true;
+      info.corrected = true;
+      report.extremeRatioCaution = true; // 보수 보정 후에도 앰버 경고 배너 유지
+    }
+  }
+  report.faultA = a; report.faultB = b; report.ratioA = a; report.ratioB = b;
+  if (a === 0 || b === 0) report.extremeRatioCaution = true;
+  if (info.notes.length) {
+    report.faultBasis = (report.faultBasis ? (report.faultBasis + ' ') : '') + '※ ' + info.notes.join(' / ') + '.';
+  }
+  report.faultTable = {
+    typeKey: info.typeKey, typeName: info.typeName, law: info.law, tableBase: info.tableBase,
+    tolerance: info.tolerance, applied: info.applied, corrected: info.corrected, extremeGuard: info.extremeGuard,
+    original: info.original, final: [a, b], notes: info.notes
+  };
+  info.final = [a, b];
+  return info;
 }
 
 function normalizeReport(raw, ctx) {
@@ -1401,6 +1670,9 @@ function normalizeReport(raw, ctx) {
       : twoWheelOrPmReview,
     detectedModifiers
   };
+  const sceneFacts = normalizeSceneFacts(raw.sceneFacts);
+  normalized.sceneFacts = abstain ? null : sceneFacts;
+  applyFaultTable(normalized, normalized.sceneFacts);
   return sanitizeUnverifiedChartNumbers(normalized);
 }
 
@@ -1524,6 +1796,14 @@ module.exports = async function handler(req, res) {
   if (!apiKey) {
     return json(res, 500, { ok: false, error: '서버에 AI 판독 키(GEMINI_API_KEY)가 설정되어 있지 않습니다. 관리자 설정을 확인해 주세요.' });
   }
+  // ---- 대표님 전용 상위 모델 라우팅 (2026-12-31) ----
+  //  유료 키(GEMINI_PAID_API_KEY)가 있으면 ownerBypass === true 또는 ENABLE_PAID_PUBLIC=1 일 때만 쓴다.
+  //  없으면 기존 무료 키·모델 라우트로 안전 폴백하고 화면 배지에 "유료/상위 모델 라우팅 대기"를 표시한다.
+  const paidKey = process.env.GEMINI_PAID_API_KEY;
+  const paidConfigured = typeof paidKey === 'string' && paidKey.length > 0;
+  const paidRoute = paidConfigured && (ownerBypass === true || PAID_PUBLIC_ENABLED);
+  const routeKey = paidRoute ? paidKey : apiKey;
+  const publicModelPrimary = PUBLIC_MODEL;
 
   // ---- 요청 본문 읽기/검증 ----
   const cl = Number(req.headers && req.headers['content-length']);
@@ -1738,28 +2018,57 @@ module.exports = async function handler(req, res) {
     };
   }
 
-  const prompt = buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint, audioEvents, motionSummaries, videoClips });
-  const parts = buildParts(prompt, channels, photos, videoClips);
+  // ---- 🎞 Google Files API 원본급 영상(fileUri) — 유료 라우트(대표님/ ENHABLED_PAID_PUBLIC)에서만 사용 ----
+  //  · 파일 상태(ACTIVE) 확인·MIME 검사에 실패한 항목은 조용히 제외하고 5.5초 클립/정지 장면으로 폴백한다.
+  //  · 분석이 끝나면(성공·실패 모두) finally 에서 DELETE 로 즉시 삭제한다.
+  const fileParse = parseVideoFiles(body.videoFiles, body.fileUri, body.fileMimeType);
+  let videoFiles = [];
+  const fileNotes = { requested: fileParse.files.length, used: 0, invalid: fileParse.invalid, dropped: fileParse.dropped, rejected: 0, deleted: 0, deleteFailed: 0, preprocessFailed: false };
+  if (fileParse.files.length) {
+    if (!paidRoute) {
+      fileNotes.rejected = fileParse.files.length;
+    } else {
+      const accepted = [];
+      for (const vf of fileParse.files) {
+        const st = await waitForGeminiFile(routeKey, vf.fileId, FILE_READY_WAIT_MS);
+        if (!st.ok) { fileNotes.rejected++; continue; }
+        const resolvedMime = st.mimeType || vf.mimeType;
+        if (VIDEO_FILE_MIMES.indexOf(resolvedMime) < 0) { fileNotes.rejected++; continue; }
+        accepted.push(Object.assign({}, vf, { mimeType: resolvedMime }));
+      }
+      videoFiles = accepted;
+      fileNotes.used = accepted.length;
+      if (!accepted.length) fileNotes.preprocessFailed = true;
+    }
+  }
 
-  // ---- Gemini 호출: 상위 모델(일시 장애 시 짧은 지연 후 1회 재시도) → 그래도 실패하면 Lite 폴백 → JSON 끊김 시 1회 재시도 ----
+  const prompt = buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint, audioEvents, motionSummaries, videoClips, videoFiles });
+  const parts = buildParts(prompt, channels, photos, videoClips, videoFiles);
+
+  // ---- Gemini 호출 ----
+  //  유료 라우트: OWNER_MODEL(gemini-2.5-pro) 우선(1차 42초) → 실패하면 일반 모델로 폴백
+  //  일반 라우트: 기존 동작 그대로(상위 모델 → 일시 장애 시 1회 재시도 → Lite 폴백 → JSON 끊김 1회 재시도)
   const attempts = [];
-  const hasFallback = FALLBACK_MODEL !== PRIMARY_MODEL;
+  const primaryModel = paidRoute ? OWNER_MODEL : PRIMARY_MODEL;
+  const fallbackModel = paidRoute ? PUBLIC_MODEL : FALLBACK_MODEL;
+  const hasFallback = fallbackModel !== primaryModel;
   const callStart = Date.now();
   const budgetLeftMs = () => TOTAL_ANALYSIS_BUDGET_MS - (Date.now() - callStart);
   let primaryCalls = 0;
   let usedFallback = false;
   const callPrimary = async (timeoutMs, isRetry) => {
     primaryCalls++;
-    const r = await callGemini(PRIMARY_MODEL, apiKey, parts, timeoutMs);
-    const s = geminiErrorSummary(r, PRIMARY_MODEL);
+    const r = await callGemini(primaryModel, routeKey, parts, timeoutMs, paidRoute ? { maxOutputTokens: OWNER_MODEL_MAX_OUTPUT_TOKENS } : null);
+    const s = geminiErrorSummary(r, primaryModel);
     if (isRetry) s.retry = true;
     attempts.push(s);
     return r;
   };
   const callFallback = async (timeoutMs) => {
     usedFallback = true;
-    const r = await callGemini(FALLBACK_MODEL, apiKey, parts, timeoutMs);
-    attempts.push(geminiErrorSummary(r, FALLBACK_MODEL));
+    // 폴백은 항상 무료 키(apiKey) + 일반 모델 — 유료 티어 과금·한도는 1차 호출에만 쓴다.
+    const r = await callGemini(fallbackModel, apiKey, parts, timeoutMs);
+    attempts.push(geminiErrorSummary(r, fallbackModel));
     return r;
   };
   const tryParseReport = r => {
@@ -1775,8 +2084,19 @@ module.exports = async function handler(req, res) {
     const t = Math.min(PRIMARY_RETRY_TIMEOUT_MS, avail);
     return t >= PRIMARY_RETRY_MIN_TIMEOUT_MS ? t : 0;
   };
+  // 🎞 Files API 원본 영상은 분석 호출이 끝나는 즉시 삭제(성공·실패 모두 — finally)
+  let filesReleased = false;
+  const releaseFiles = async () => {
+    if (filesReleased) return;
+    filesReleased = true;
+    for (const vf of videoFiles) {
+      const ok = await deleteGeminiFile(routeKey, vf.fileId);
+      if (ok) fileNotes.deleted++; else fileNotes.deleteFailed++;
+    }
+  };
 
-  let result = await callPrimary(hasFallback ? PRIMARY_TIMEOUT_MS : MODEL_TIMEOUT_MS, false);
+  try {
+  let result = await callPrimary(paidRoute ? OWNER_MODEL_TIMEOUT_MS : (hasFallback ? PRIMARY_TIMEOUT_MS : MODEL_TIMEOUT_MS), false);
   let raw = tryParseReport(result);
   let primaryRetried = false;
 
@@ -1852,6 +2172,8 @@ module.exports = async function handler(req, res) {
     }
   }
 
+  // 🎞 원본 영상은 판독 호출이 끝난 직후 즉시 삭제(응답 meta에 삭제 결과를 담기 위해 여기서 먼저 수행 · finally는 안전장치)
+  if (videoFiles.length) { try { await releaseFiles(); } catch (e) {} }
   const report = normalizeReport(raw, { photos: photos.length, singleChannel: channels.length === 1 && channels[0].role === 'A' });
   const usedModel = (result.body && result.body.modelVersion) ? String(result.body.modelVersion) : '';
   const usage = (result.body && result.body.usageMetadata) || {};
@@ -1867,8 +2189,16 @@ module.exports = async function handler(req, res) {
     report,
     ...(ownerBypass ? ownerQuotaFields : { ownerBypass: false, remainingToday: remainingAfter, dailyLimit: DAILY_LIMIT }),
     meta: {
-      model: usedModel || (usedFallback ? FALLBACK_MODEL : PRIMARY_MODEL),
-      requestedModel: usedFallback ? FALLBACK_MODEL : PRIMARY_MODEL,
+      pipelineVersion: PIPELINE_VERSION,
+      paidRoute: paidRoute,
+      paidConfigured: paidConfigured,
+      paidPending: ownerBypass === true && !paidConfigured,
+      ownerModel: OWNER_MODEL,
+      publicModel: publicModelPrimary,
+      filesApiUsed: fileNotes.used > 0,
+      filesApi: fileNotes,
+      model: usedModel || (usedFallback ? fallbackModel : primaryModel),
+      requestedModel: usedFallback ? fallbackModel : primaryModel,
       fallbackUsed: usedFallback,
       primaryRetries: Math.max(0, primaryCalls - 1),
       frames: {
@@ -1900,4 +2230,8 @@ module.exports = async function handler(req, res) {
       generatedAt: new Date().toISOString()
     }
   });
+  } finally {
+    // 🎞 Google Files API 원본 영상 — 응답 후 즉시 삭제(서버에 남기지 않음)
+    if (videoFiles.length) { try { await releaseFiles(); } catch (e) {} }
+  }
 };

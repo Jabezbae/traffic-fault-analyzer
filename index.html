@@ -811,6 +811,9 @@
   .ai-quota-pill.is-low { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .ai-quota-pill.is-zero { border-color: var(--danger); background: rgba(220, 38, 38, 0.10); color: var(--danger); }
   .ai-quota-pill.is-owner { border-style: dashed; border-color: var(--navy); background: transparent; color: var(--navy); font-weight: 700; }
+  .ai-owner-route { margin: 8px 0 0; padding: 7px 11px; border-radius: 10px; border: 1px dashed rgba(29, 78, 216, 0.45); background: rgba(29, 78, 216, 0.06); color: #1d4ed8; font-size: 12px; font-weight: 700; line-height: 1.5; }
+  .ai-owner-route.is-paid { border-color: rgba(4, 120, 87, 0.5); background: rgba(4, 120, 87, 0.08); color: #047857; }
+  .ai-owner-file-note { margin: 6px 0 0; padding: 7px 11px; border-radius: 10px; border: 1px solid rgba(4, 120, 87, 0.35); background: rgba(4, 120, 87, 0.06); color: #065f46; font-size: 11.5px; line-height: 1.55; }
   .ai-quota-pill + .ai-run-btn { margin-top: 8px; }
   .ai-limit-card {
     display: none; margin-top: 10px; padding: 14px; border-radius: 12px;
@@ -1306,6 +1309,9 @@
 
         <p class="ai-transfer-note" id="aiTransferNote">🔒 원본 영상은 기기 안에서만 처리(미전송). 「AI 분석서 생성」을 누르면 추출된 장면 이미지·첨부 사진·진술·입력 장소만 판독을 위해 Vercel을 거쳐 Google Gemini(해외)로 전송되며, 별도 영구 저장하지 않습니다.</p>
         <div class="ai-quota-pill" id="aiQuotaPill" aria-live="polite">오늘 무료 AI 분석: 5회 중 <b id="aiQuotaLeft">5</b>회 남음</div>
+        <!-- 대표님 테스트 모드(ownerBypass) 전용 — 유료/상위 모델 라우팅 상태 (일반 방문자에게는 내부 키·유료 구조 노출 금지) -->
+        <div class="ai-owner-route" id="aiOwnerRoute" hidden>🧩 2단계 구조화 판독 · <span id="aiOwnerRouteText">상위 모델 라우팅 확인 중…</span></div>
+        <p class="ai-owner-file-note" id="aiOwnerFileNote" hidden>🎞 대표님 모드에서는 원본급 영상(720p~1080p · 최대 20MB)이 Google Files API로 직접 업로드되어 원본 화질로 판독되며, 판독 직후 즉시 삭제됩니다. 업로드가 안 되면 자동으로 5.5초 핵심 클립으로 진행합니다.</p>
         <button type="button" class="btn btn-primary full-btn ai-run-btn" id="aiRunBtn">✨ AI 자동 분석서 생성하기</button>
 
         <div class="ai-limit-card" id="aiLimitCard" role="alert">
@@ -2930,7 +2936,7 @@ const AI_QUOTA_KEY = 'tfa_ai_daily_quota_v1';
 // 본인(운영자) 전용 테스트 모드: 서버가 내려준 tfa_owner 서명 쿠키가 유효할 때만 켜진다.
 // (localStorage 값은 첫 화면에서 배지가 잠시 일반 문구로 보이지 않게 하는 표시 힌트일 뿐, 인증은 서버 쿠키로만 한다)
 const AI_OWNER_HINT_KEY = 'tfa_ai_owner_mode_v1';
-const AI_OWNER_PILL_TEXT = '관리자 테스트 모드 · 앱 내 횟수 제한 없음 (Google 무료 한도 일 20회)';
+const AI_OWNER_PILL_TEXT = '관리자 테스트 모드 · 앱 내 횟수 제한 없음';
 const AI_KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const AI_MAX_FRAMES = 10;
 const AI_TOTAL_FRAME_CAP = 12; // 모든 영상 채널 합계 장면 상한 (사진 제외)
@@ -2949,6 +2955,131 @@ function aiSafeAngle(role, angle) { return (role === 'W' && angle === '페달') 
 const AI_MAX_WIDTH = 960;
 const AI_JPEG_QUALITY = 0.72;
 const AI_PAYLOAD_BUDGET = 3.4 * 1024 * 1024;
+
+/* ---- 🎞 원본급 영상 → Google Files API 직접 업로드 (대표님 테스트 모드 전용 · 2026-12-31) ----
+ * Vercel 함수 요청 본문 4.5MB 제한 때문에 브라우저가 원본 영상(720p~1080p, 20MB까지)을 /api/analyze로
+ * 직접 보낼 수 없다. 그래서 ① POST /api/upload-video 로 세션 URL을 받고 ② 브라우저가 Google Files API에
+ * 영상 바이트를 직접 PUT(우리 서버를 지나가지 않음) ③ 응답의 file.uri를 분석 요청 videoFiles[].fileUri로 전달한다.
+ * 서버는 유료 키로 파일 상태(ACTIVE)를 확인한 뒤 Gemini에 fileData(구간 videoMetadata)로 첨부하고 분석 직후 DELETE한다.
+ * · 세션 발급 실패·CORS 차단·용량 초과·시간 초과는 조용히 5.5초 핵심 클립 경로로 폴백(에러 토스트 없음)
+ * · 일반 방문자(ownerBypass=false)는 이 경로를 시도조차 하지 않는다. */
+const AI_UPLOAD_API_URL = '/api/upload-video';
+const AI_FILE = {
+  maxBytes: 20 * 1024 * 1024,
+  beforeSec: 4.0, afterSec: 4.0, minSpanSec: 4.0, maxSpanSec: 12.0,
+  sessionTimeoutMs: 15000,
+  uploadTimeoutMs: 90000,
+  maxFiles: 3
+};
+const AI_FILE_MIME_BY_EXT = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', qt: 'video/quicktime', webm: 'video/webm', '3gp': 'video/3gpp', '3gpp': 'video/3gpp' };
+function aiFileMimeOf(file) {
+  const t = String((file && file.type) || '').toLowerCase();
+  if (t === 'video/mp4' || t === 'video/quicktime' || t === 'video/webm' || t === 'video/3gpp') return t;
+  const ext = aiVideoExt(file);
+  return AI_FILE_MIME_BY_EXT[ext] || '';
+}
+// 원본급 영상에 쓸 구간 — 같은 충격음 앵커 기준 [anchor-4.0, anchor+4.0]초(최소 4초·최대 12초)
+function aiFileRangeFor(ch) {
+  const dur = Number(ch && ch.duration) || 0;
+  if (!(dur > 0.3)) return null;
+  let anchor = null;
+  const a = aiFirstImpactAnchor(ch.audioEvents || []);
+  if (a && isFinite(a.t)) anchor = Number(a.t);
+  else if (ch.impactInfo && ch.impactInfo.peakTime != null && isFinite(Number(ch.impactInfo.peakTime))) anchor = Number(ch.impactInfo.peakTime);
+  else anchor = dur / 2;
+  anchor = Math.min(dur, Math.max(0, anchor));
+  let start = Math.max(0, anchor - AI_FILE.beforeSec);
+  let end = Math.min(dur, anchor + AI_FILE.afterSec);
+  if (end - start < AI_FILE.minSpanSec) {
+    end = Math.min(dur, start + AI_FILE.minSpanSec);
+    if (end - start < AI_FILE.minSpanSec) start = Math.max(0, end - AI_FILE.minSpanSec);
+  }
+  if (end - start > AI_FILE.maxSpanSec) end = start + AI_FILE.maxSpanSec;
+  start = Math.round(start * 10) / 10;
+  end = Math.floor(end * 10) / 10;
+  if (end - start < 1.0) return null;
+  return { startSec: start, endSec: end };
+}
+function aiFileBadgeText(f) {
+  if (!f) return '';
+  return '🎞 원본급 영상 전송(Files API): ' + aiClipRangeText(f.startSec, f.endSec) + '초 (' + aiBytesText(f.bytes || 0) + ' · 720p~1080p 원본 화질)';
+}
+function aiSetFileBadge(ch, f) {
+  const d = chDom(ch);
+  if (!d.head) return;
+  let b = d.head.querySelector('.ai-file-orig-badge');
+  const txt = f ? aiFileBadgeText(f) : '';
+  if (!txt) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('span'); b.className = 'ai-file-orig-badge'; b.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:rgba(4,120,87,.14);border:1px solid rgba(4,120,87,.45);color:#047857;font-size:11px;font-weight:700;'; d.head.appendChild(b); }
+  b.textContent = txt;
+}
+async function aiUploadOriginalVideo(ch) {
+  if (!ch || !ch.isVideo || !ch.file) return null;
+  if (!AI_STATE.ownerBypass || AI_IS_STATIC_HOST) return null;
+  const size = Number(ch.file.size) || 0;
+  if (!(size > 0) || size > AI_FILE.maxBytes) return null;
+  const mime = aiFileMimeOf(ch.file);
+  if (!mime) return null;
+  const range = aiFileRangeFor(ch);
+  const role = ch.role, angle = aiSafeAngle(ch.role, ch.angle);
+  try {
+    // ① 세션 URL 발급(우리 서버 — 유료 키는 서버에만 있고 세션 주소에만 담긴다)
+    const sres = await fetch(AI_UPLOAD_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ role: role, angle: angle, mimeType: mime, sizeBytes: size })
+    });
+    const ct = (sres.headers.get('content-type') || '').toLowerCase();
+    if (ct.indexOf('application/json') < 0) return null;
+    const sess = await sres.json();
+    if (!sres.ok || !sess || sess.ok !== true || !sess.uploadUrl) return null;
+    // ② 브라우저 → Google Files API 직접 PUT (영상 바이트는 우리 서버를 지나지 않는다)
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, AI_FILE.uploadTimeoutMs);
+    let up;
+    try {
+      up = await fetch(sess.uploadUrl, {
+        method: 'PUT',
+        headers: sess.uploadHeaders || { 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'upload, finalize', 'X-Goog-Upload-Offset': '0', 'Content-Type': mime },
+        body: ch.file,
+        signal: ctrl.signal
+      });
+    } finally { clearTimeout(timer); }
+    if (!up || !up.ok) return null;
+    let j = null;
+    try { j = await up.json(); } catch (e) { j = null; }
+    const fileObj = (j && j.file) || {};
+    const uri = typeof fileObj.uri === 'string' ? fileObj.uri : (typeof fileObj.name === 'string' ? 'https://generativelanguage.googleapis.com/v1beta/' + fileObj.name.replace(/^\//, '') : '');
+    if (!/^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/files\/[A-Za-z0-9_-]+$/.test(uri)) return null;
+    const rec = {
+      role: role, angle: angle, fileUri: uri, mimeType: (fileObj.mimeType || mime),
+      startSec: range ? range.startSec : null, endSec: range ? range.endSec : null,
+      bytes: size, state: String(fileObj.state || '')
+    };
+    // 원본급 업로드가 성공한 채널은 이전 실행의 5.5초 클립을 버려 중복 첨부·용량 낭비를 막는다
+    ch.videoClip = null;
+    ch.videoMode = 'files-uri';
+    aiSetVideoClipBadge(ch, null);
+    aiSetFileBadge(ch, rec);
+    return rec;
+  } catch (e) {
+    return null; // 조용히 5.5초 클립 폴백
+  }
+}
+// 대표님 모드에서 원본급 업로드가 가능한 채널들을 순서대로 시도 — 실패한 채널은 클립 경로로 넘긴다
+async function aiBuildOriginalFiles(liveChannels) {
+  if (!AI_STATE.ownerBypass || AI_IS_STATIC_HOST) return [];
+  const list = (liveChannels || []).filter(c => c && c.isVideo && c.file && (Number(c.file.size) || 0) > 0).slice(0, AI_FILE.maxFiles);
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const rec = await aiUploadOriginalVideo(list[i]);
+    if (rec) out.push(rec);
+  }
+  // 실패한 채널은 기존 클립 배지를 정리
+  (liveChannels || []).forEach(c => { if (!out.some(f => f.role === c.role && f.angle === aiSafeAngle(c.role, c.angle))) aiSetFileBadge(c, null); });
+  return out;
+}
 
 /* ---- 🎬 핵심 5~6초 실영상 클립(연속 동영상 + 오디오) → Gemini 직접 전송 (2026-12-30) ----
  * 정지 사진 6~10장만 보내면 속도 변화·일시정지 불이행·소로→대로 진입·정차→출발·충격음을 놓치므로,
@@ -3598,6 +3729,14 @@ function aiSetOwnerBypass(on, persist) {
   const flag = !!on;
   AI_STATE.ownerBypass = flag;
   if (persist !== false) aiOwnerHintSet(flag);
+  // 대표님 전용 안내 배지(유료/상위 모델 라우팅 · 원본급 영상) — 일반 방문자에게는 숨김
+  const routeEl = el('aiOwnerRoute'), routeTxt = el('aiOwnerRouteText'), fileNote = el('aiOwnerFileNote');
+  if (routeEl) {
+    routeEl.hidden = !flag;
+    routeEl.classList.remove('is-paid');
+    if (flag && routeTxt) routeTxt.textContent = '대표님 전용 · 유료/상위 모델 라우팅 확인 중…';
+  }
+  if (fileNote) fileNote.hidden = !flag;
   const pill = el('aiQuotaPill');
   if (!pill) return;
   if (flag) {
@@ -3612,6 +3751,25 @@ function aiSetOwnerBypass(on, persist) {
     pill.innerHTML = '오늘 무료 AI 분석: 5회 중 <b id="aiQuotaLeft">' + AI_STATE.remaining + '</b>회 남음';
     aiSetQuota(AI_STATE.remaining, false);
   }
+}
+
+/* 대표님 배지 — 응답 meta 로 실제 라우팅 상태를 반영 (gemini-2.5-pro 활성 / 유료 라우팅 대기) */
+function aiUpdateOwnerRoute(meta) {
+  const routeEl = el('aiOwnerRoute'), routeTxt = el('aiOwnerRouteText');
+  if (!routeEl || !routeTxt) return;
+  if (!AI_STATE.ownerBypass) { routeEl.hidden = true; return; }
+  routeEl.hidden = false;
+  const m = meta || {};
+  const paid = m.paidRoute === true;
+  routeEl.classList.toggle('is-paid', paid);
+  const parts = [];
+  if (paid) parts.push('유료 라우팅 · ' + (m.ownerModel || 'gemini-2.5-pro') + ' 활성');
+  else if (m.paidPending === true || m.paidConfigured === false) parts.push('유료/상위 모델 라우팅 대기 (무료 키 · ' + (m.model || m.publicModel || '경량 모델') + ' 사용 중)');
+  else parts.push('상위 모델 라우팅 확인 중');
+  if (m.filesApiUsed === true) parts.push('원본급 Files API 사용');
+  else if (m.filesApi && m.filesApi.requested > 0) parts.push('원본 업로드 실패 → 핵심 클립 대체');
+  else parts.push('원본급 업로드 대기(영상 없음·20MB 초과 등) → 핵심 클립/정지 장면');
+  routeTxt.textContent = parts.join(' · ');
 }
 
 // 주소창의 ?owner_key=... 를 즉시 제거해 화면 캡처·공유로 키가 노출되지 않게 한다.
@@ -5116,6 +5274,11 @@ function aiPayloadToBody(cur, narrative, hints) {
       .filter(c => c.id !== 'A' && c.id !== 'B' && c.id !== 'W')
       .map(c => ({ role: c.role, angle: aiSafeAngle(c.role, c.angle), frames: c.frames.map(framify) })),
     photos: cur.photos.map(p => ({ label: p.label, dataUrl: p.dataUrl, roleTag: p.roleTag || '미분류' })),
+    // 🎞 원본급 영상(Google Files API · 대표님 테스트 모드) — 서버 videoFiles[].fileUri → Gemini fileData
+    videoFiles: (cur.videoFiles || []).map(f => ({
+      role: f.role, angle: f.angle, fileUri: f.fileUri, mimeType: f.mimeType,
+      startSec: f.startSec, endSec: f.endSec
+    })),
     narrative: narrative,
     accidentTypeHint: hints.accidentTypeHint,
     placeHint: hints.placeHint,
@@ -5157,16 +5320,20 @@ function aiPayloadFrameCount(payload) {
 }
 
 async function aiBuildPayload(liveChannels, photos, narrative, hints) {
-  // 0) 🎬 핵심 5~6초 영상 클립 생성 (ffmpeg.wasm 지연 로드 · 실패 시 조용히 프레임 폴백)
-  const clips = await aiBuildVideoClips(liveChannels);
+  // 0-1) 🎞 원본급 영상 → Google Files API 직접 업로드 (대표님 테스트 모드에서만 · 실패 시 조용히 클립 폴백)
+  const originalFiles = await aiBuildOriginalFiles(liveChannels);
+  const hasFile = c => originalFiles.some(f => f.role === c.role && f.angle === aiSafeAngle(c.role, c.angle));
+  // 0-2) 🎬 핵심 5~6초 영상 클립 생성 (원본급 업로드가 안 된 채널만 · ffmpeg.wasm 지연 로드 · 실패 시 조용히 프레임 폴백)
+  const clips = await aiBuildVideoClips((liveChannels || []).filter(c => !hasFile(c)));
   const hasClip = c => !!(c.videoClip && c.videoClip.dataBase64);
   const clone = chs => chs.map(c => {
     const clip = hasClip(c) ? c.videoClip : null;
+    const orig = originalFiles.some(f => f.role === c.role && f.angle === aiSafeAngle(c.role, c.angle));
     const srcFrames = c.frames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl, t: f.t }));
     return {
       id: c.id, role: c.role, angle: c.angle, primary: c.primary,
-      // 클립이 있으면 같은 채널 정지 사진은 핵심 2장만 보조로 남긴다(용량·토큰 절약 → 모델이 연속 영상에 집중)
-      frames: clip ? aiPickClipSupportFrames(srcFrames, clip.anchorSec != null ? clip.anchorSec : (clip.startSec + clip.endSec) / 2) : srcFrames,
+      // 클립·원본 영상이 있으면 같은 채널 정지 사진은 핵심 2장만 보조로 남긴다(용량·토큰 절약 → 모델이 연속 영상에 집중)
+      frames: (clip || orig) ? aiPickClipSupportFrames(srcFrames, clip && clip.anchorSec != null ? clip.anchorSec : (clip ? (clip.startSec + clip.endSec) / 2 : (c.duration || 0) / 2)) : srcFrames,
       videoClip: clip ? { dataBase64: clip.dataBase64, startSec: clip.startSec, endSec: clip.endSec, durationSec: clip.durationSec, hasAudio: !!clip.hasAudio } : null,
       audioEvents: (Array.isArray(c.audioEvents) ? c.audioEvents : []).map(e => ({ startSec: e.startSec, endSec: e.endSec, peakSec: e.peakSec, peak: e.peak, ratio: e.ratio, clipped: !!e.clipped })),
       motionSummary: (c.motionSummary && Array.isArray(c.motionSummary.segments) && c.motionSummary.segments.length)
@@ -5176,7 +5343,8 @@ async function aiBuildPayload(liveChannels, photos, narrative, hints) {
   });
   let cur = {
     channels: clone(liveChannels),
-    photos: photos.map(p => ({ label: p.label, dataUrl: p.dataUrl, roleTag: p.roleTag || '미분류' }))
+    photos: photos.map(p => ({ label: p.label, dataUrl: p.dataUrl, roleTag: p.roleTag || '미분류' })),
+    videoFiles: originalFiles.slice()
   };
   const sizeOf = c => JSON.stringify(aiPayloadToBody(c, narrative, hints)).length;
   // 본문 한도: Vercel 4.5MB 한도 안 → 클립이 있으면 (전체 3.95MB − 클립 base64 길이)만큼만 정지 장면·사진에 배정
@@ -5187,7 +5355,8 @@ async function aiBuildPayload(liveChannels, photos, narrative, hints) {
   const mapFrames = async (arr, maxW, q) => Promise.all(arr.map(async f => ({ timestamp: f.timestamp, t: f.t, dataUrl: await aiReencode(f.dataUrl, maxW, q) })));
   const mapAll = async (c, maxW, q) => ({
     channels: await Promise.all(c.channels.map(async ch => ({ ...ch, frames: await mapFrames(ch.frames, maxW, q) }))),
-    photos: await Promise.all(c.photos.map(async p => ({ label: p.label, dataUrl: await aiReencode(p.dataUrl, maxW, q), roleTag: p.roleTag || '미분류' })))
+    photos: await Promise.all(c.photos.map(async p => ({ label: p.label, dataUrl: await aiReencode(p.dataUrl, maxW, q), roleTag: p.roleTag || '미분류' }))),
+    videoFiles: c.videoFiles || []
   });
   if (sizeOf(cur) > budget) {
     const steps = [[960, 0.58], [800, 0.5], [640, 0.45], [480, 0.4]];
@@ -5200,24 +5369,28 @@ async function aiBuildPayload(liveChannels, photos, narrative, hints) {
   const caps = aiFrameBudget();
   cur = {
     channels: cur.channels.map(c => {
-      const cap = Math.min(caps[c.id] || AI_MAX_FRAMES, c.videoClip ? 2 : AI_MAX_FRAMES);
+      const hasOrig = (cur.videoFiles || []).some(f => f.role === c.role && f.angle === aiSafeAngle(c.role, c.angle));
+      const cap = Math.min(caps[c.id] || AI_MAX_FRAMES, (c.videoClip || hasOrig) ? 2 : AI_MAX_FRAMES);
       return c.frames.length > cap ? { ...c, frames: aiPickEven(c.frames, cap) } : c;
     }),
-    photos: cur.photos.slice(0, 4)
+    photos: cur.photos.slice(0, 4),
+    videoFiles: cur.videoFiles || []
   };
   const maxCap = Object.keys(caps).reduce((m, k) => Math.max(m, caps[k]), 0);
   let n = Math.max(3, maxCap);
   while (sizeOf(cur) > budget && n >= 2) {
     cur = {
       channels: cur.channels.map(c => c.frames.length > n ? { ...c, frames: aiPickEven(c.frames, Math.min(c.frames.length, n)) } : c),
-      photos: cur.photos.slice(0, 4)
+      photos: cur.photos.slice(0, 4),
+      videoFiles: cur.videoFiles || []
     };
     n -= 1;
   }
   if (sizeOf(cur) > budget) {
     cur = {
       channels: cur.channels.map(c => (c.videoClip ? c : { ...c, frames: aiPickEven(c.frames, 1) })),
-      photos: cur.photos.slice(0, 1)
+      photos: cur.photos.slice(0, 1),
+      videoFiles: cur.videoFiles || []
     };
   }
   // 최종 안전 가드: 클립이 있는데도 본문이 4.0MB를 넘으면 클립을 뒤에서부터 버리고(그 채널은 보조 2장만 남김) 프레임 폴백으로 되돌린다
@@ -5228,7 +5401,8 @@ async function aiBuildPayload(liveChannels, photos, narrative, hints) {
     if (gc) { gc.videoClip = null; gc.videoMode = 'frames-fallback'; aiSetVideoClipBadge(gc, null); }
     cur = {
       channels: cur.channels.map(ch => (ch.role === gone.role && aiSafeAngle(ch.role, ch.angle) === gone.angle) ? { ...ch, videoClip: null } : ch),
-      photos: cur.photos
+      photos: cur.photos,
+      videoFiles: cur.videoFiles || []
     };
     body = aiPayloadToBody(cur, narrative, hints);
   }
@@ -5340,10 +5514,11 @@ async function runAiAnalysis() {
     const roleFrames = role => live.filter(c => c.role === role).reduce((s, c) => s + c.frames.length, 0);
     aiSetStep(1, true, '장면 확인 완료 · A ' + roleFrames('A') + '장 · B ' + roleFrames('B') + '장 · 목격·CCTV ' + roleFrames('W') + '장 · 사진 ' + photos.length + '장 · ' + aiChannelSummaryText());
     const hints = aiBuildHints();
-    if (live.some(c => c.isVideo && c.file && c.duration > 0.3)) aiSetStep(1, false, '핵심 5.5초 영상 클립 준비 중… (최초 1회 변환 엔진을 내려받습니다)');
+    if (live.some(c => c.isVideo && c.file && c.duration > 0.3)) aiSetStep(1, false, AI_STATE.ownerBypass ? '원본급 영상 업로드·핵심 클립 준비 중… (원본이 안 되면 5.5초 클립으로 자동 진행)' : '핵심 5.5초 영상 클립 준비 중… (최초 1회 변환 엔진을 내려받습니다)');
     const payload = await aiBuildPayload(live, photos, narrative, hints);
     const clipN = (payload.videoClips || []).length;
-    aiSetStep(2, false, 'AI 판독 중… (전송 장면 ' + aiPayloadFrameCount(payload) + '장' + (clipN ? ' · 핵심 영상 클립 ' + clipN + '개' : '') + ')');
+    const fileN = (payload.videoFiles || []).length;
+    aiSetStep(2, false, 'AI 판독 중… (전송 장면 ' + aiPayloadFrameCount(payload) + '장' + (fileN ? ' · 원본급 영상 ' + fileN + '개' : '') + (clipN ? ' · 핵심 영상 클립 ' + clipN + '개' : '') + ')');
 
     const data = await aiRequest(payload);
     const ownerRun = data.ownerBypass === true;
@@ -5361,6 +5536,7 @@ async function runAiAnalysis() {
     AI_STATE.report = data.report;
     AI_STATE.meta = data.meta || {};
     AI_STATE.evidence = aiEvidenceFromPayload(payload);
+    if (AI_STATE.ownerBypass) aiUpdateOwnerRoute(AI_STATE.meta);
     renderAiReport(data.report, AI_STATE.meta, AI_STATE.evidence);
     aiSyncModifiers(data.report); // 🤖 AI 판독 → 2번 수정요소 자동 체크 연동(abstain이면 자동 체크 0건)
     ratioOnAiResult(data.report); // 결과 영역: 생성 성공 시 AI 분석서 + 보라 비율 게이지 즉시 활성화(abstain이면 비율 게이지 계속 숨김)
@@ -5406,13 +5582,29 @@ function aiEvidenceFromPayload(payload) {
       hasAudio: !!c.hasAudio, bytes: Math.max(0, Math.floor(b64.length * 3 / 4) - pad)
     };
   });
+  const videoFiles = (Array.isArray(payload.videoFiles) ? payload.videoFiles : []).map(f => ({
+    role: f.role, angle: f.angle, startSec: f.startSec, endSec: f.endSec, mimeType: f.mimeType
+  }));
   return {
     channels: channels,
     audioEvents: allAudio,
     motionSummaries: Array.isArray(payload.motionSummaries) ? payload.motionSummaries : [],
+    videoFiles: videoFiles,
     photos: (payload.photos || []).map(p => ({ timestamp: p.label + (p.roleTag && p.roleTag !== '미분류' ? ' · ' + p.roleTag : ''), label: p.label, roleTag: p.roleTag || '미분류', dataUrl: p.dataUrl })),
     videoClips: videoClips
   };
+}
+
+/* 🎞 원본급 영상(Google Files API) 전송 요약 — 「판독에 사용된 장면」 최상단 (클립 배지보다 위) */
+function aiEvidenceFileHtml(evidence) {
+  const list = Array.isArray(evidence.videoFiles) ? evidence.videoFiles : [];
+  if (!list.length) return '';
+  const lines = list.map(f => {
+    const who = f.role === 'A' ? 'A차량' : (f.role === 'B' ? 'B차량' : '목격·CCTV');
+    const range = (f.startSec != null && f.endSec != null) ? aiClipRangeText(f.startSec, f.endSec) + '초 구간' : '영상 전체';
+    return '<li>' + escHtml(who + ' · ' + (f.angle || '전방') + ' — ' + range + ' · 720p~1080p 원본 화질 · ' + (f.mimeType || 'video/mp4')) + '</li>';
+  });
+  return '<div class="ai-video-clip-note" id="aiVideoFileNote" style="border-color:rgba(4,120,87,.45);background:rgba(4,120,87,.07);"><b>🎞 원본급 영상 전송(Google Files API)</b><ul>' + lines.join('') + '</ul><span style="display:block;margin-top:4px;font-size:11.5px;">저해상도 5.5초 클립 대신 원본 화질의 연속 영상 구간을 Gemini에 직접 첨부했습니다. 판독 직후 Google Files API에서 즉시 삭제됩니다.</span></div>';
 }
 
 /* 🎬 핵심 영상 클립 전송 요약 — 「판독에 사용된 장면」 최상단 (연속 동영상 + 오디오) */
@@ -5435,8 +5627,10 @@ function aiEvidenceHtml(evidence) {
     rows.push({ label: (roleNames[ch.role] || ch.role) + ' · ' + (ch.angle || '전방') + ' 채널', frames: ch.frames });
   });
   if (evidence.photos && evidence.photos.length) rows.push({ label: '현장·파손 사진', frames: evidence.photos });
-  if (!rows.length) return '';
+  const hasNotes = (Array.isArray(evidence.videoClips) && evidence.videoClips.length) || (Array.isArray(evidence.videoFiles) && evidence.videoFiles.length);
+  if (!rows.length && !hasNotes) return '';
   return '<section class="ai-sec ai-evidence-sec"><h3>🖼 판독에 사용된 장면</h3>' +
+    aiEvidenceFileHtml(evidence) +
     aiEvidenceClipHtml(evidence) +
     aiEvidenceAudioHtml(evidence) +
     aiEvidenceMotionHtml(evidence) +
@@ -5721,6 +5915,37 @@ function aiAbstainBoxHtml(reason, materials) {
   '</div>';
 }
 
+function aiSceneFactsHtml(r) {
+  const sf = r && r.sceneFacts;
+  if (!sf || typeof sf !== 'object') return '';
+  const ft = r.faultTable || null;
+  const rows = [];
+  const add = (k, v) => { if (v !== '' && v !== null && v !== undefined) rows.push('<li><b>' + escHtml(k) + '</b> ' + escHtml(String(v)) + '</li>'); };
+  add('도로 구조', sf.roadLayout);
+  add('신호(A / B)', (sf.signalStateA || '확인 불가') + ' / ' + (sf.signalStateB || '확인 불가'));
+  add('관련 차량 수', Number.isFinite(Number(sf.relevantVehiclesCount)) ? sf.relevantVehiclesCount + '대' : '');
+  add('A차량 기동', sf.aManeuver);
+  add('B차량(상대) 기동', sf.bManeuver);
+  add('B 접근 방향', sf.entrySideB);
+  add('접촉 확인', sf.contactConfirmed === true ? '영상에서 접촉·추돌 확인' : '접촉 장면 미확인·비접촉 정황');
+  add('충돌 추정 시각', sf.impactMomentSec != null ? (Number(sf.impactMomentSec).toFixed(1) + '초') : '');
+  const irr = Array.isArray(sf.irrelevantPassingVehicles) ? sf.irrelevantPassingVehicles : [];
+  const flags = Array.isArray(sf.uncertaintyFlags) ? sf.uncertaintyFlags : [];
+  const tableLine = ft && ft.applied
+    ? '표준 기본 비율표: <b>' + escHtml(ft.typeName || '') + '</b> (' + (ft.tableBase ? ft.tableBase[0] + ':' + ft.tableBase[1] : '-') + ' · ' + escHtml(ft.law || '') + ' · 허용 ±' + escHtml(String(ft.tolerance || 20)) + '%p)' + (ft.corrected ? ' — <b style="color:#b45309;">표 기준 교정 적용</b>' : ' — 범위 내 유지') + (ft.original ? ' (모델 제안 ' + ft.original[0] + ':' + ft.original[1] + ')' : '')
+    : (ft && ft.typeKey ? '표준 비율표 유형: <b>' + escHtml(ft.typeName || ft.typeKey) + '</b>' : '표준 비율표 매칭: 유형 불명(unknown) — 모델 판단 비율 유지');
+  return '<details class="ai-sec ai-scene-facts" open><summary><h3>🧩 1단계 영상 사실 카드(sceneFacts) · 2단계 표준 비율표 대조</h3></summary>' +
+    '<div class="ai-forensic-body">' +
+      (rows.length ? '<ul class="ai-check">' + rows.join('') + '</ul>' : '<p class="ai-empty">구조화된 사실 카드가 없습니다.</p>') +
+      '<div class="ai-info-note" style="margin-top:8px;"><b>📊 ' + tableLine + '</b></div>' +
+      (sf.evidenceSummary ? '<p class="ai-speed-note">근거: ' + escHtml(sf.evidenceSummary) + '</p>' : '') +
+      '<div style="margin-top:8px;"><b>🚫 무관하게 지나간 차량(상대 차량 아님)</b>' +
+        (irr.length ? '<ul class="ai-check">' + irr.map(x => '<li>' + escHtml(x) + '</li>').join('') + '</ul>' : '<p class="ai-empty">없음 — 영상에서 무관 차량이 식별되지 않았습니다.</p>') +
+      '</div>' +
+      (flags.length ? '<div class="ai-cond-note" style="margin-top:8px;">⚠️ 불확실성 플래그: ' + escHtml(flags.join(' · ')) + '</div>' : '') +
+    '</div></details>';
+}
+
 function renderAiReport(r, meta, evidence) {
   const host = el('aiReportHost');
   if (!host || !r) return;
@@ -5790,6 +6015,14 @@ function renderAiReport(r, meta, evidence) {
               (isMultiVehicle ? '<span class="ai-pill warn">다중 추돌(3대 이상)</span>' : '') +
               '<span class="ai-pill ' + confClass + '">신뢰도 ' + escHtml(r.confidence) + '</span>' +
               '<span class="ai-pill ' + contactClass + '">' + escHtml(r.contactStatus) + '</span>' +
+              (meta.pipelineVersion === 'v2-2stage' ? '<span class="ai-pill info">🧩 2단계 구조화 판독</span>' : '') +
+              (meta.filesApiUsed === true
+                ? '<span class="ai-pill ok">🎞 원본급 Files API</span>'
+                : (meta.videoMode === 'video-clip' ? '<span class="ai-pill info">🎬 5.5초 클립</span>' : '<span class="ai-pill">🖼 정지 장면</span>')) +
+              (meta.model ? '<span class="ai-pill">🤖 ' + escHtml(meta.model) + '</span>' : '') +
+              (AI_STATE.ownerBypass ? (meta.paidRoute === true
+                ? '<span class="ai-pill ok">유료 라우팅 · ' + escHtml(meta.ownerModel || 'gemini-2.5-pro') + ' 활성</span>'
+                : '<span class="ai-pill warn">유료/상위 모델 라우팅 대기</span>') : '') +
               '<span class="ai-pill ' + sicClass + '">A·B 동일사고: ' + escHtml(sic.verdict) + '</span>') +
         '</div>' +
       '</div>' +
@@ -5821,6 +6054,7 @@ function renderAiReport(r, meta, evidence) {
           (conditional ? '<div class="ai-cond-summary" id="aiConditionalSummaryNote">※ ' + escHtml(conditionalNote) + ' — "~일 가능성이 높으나 B차량 및 반대 방향 영상 확인 시 변동 가능"의 조건부 추정입니다.</div>' : '') +
         '</div>' +
         aiFaultBasisHtml(r.faultBasis) +
+        aiSceneFactsHtml(r) +
         aiPedestrianHtml(r.pedestrianAvoidability) +
         aiTwoWheelHtml(r.twoWheelOrPmReview) +
         aiHighwayHtml(r.highwayReview) +
@@ -5921,6 +6155,27 @@ function buildAiReportText(r, meta) {
   if (r.isMultiVehicle) lines.push('- 다중 추돌(3대 이상): 단순 2대 비율만으로 확정 불가 · 충돌 순서별 개별 과실 확인 및 감정사 정밀 검수 권장 (교통사고감정사 배영근)' + (r.multiVehicleNote ? ' — ' + r.multiVehicleNote : ''));
   lines.push('- 예상 사고 유형: ' + r.accidentType);
   lines.push('- 예상 과실비율: A차량(본인·기준) ' + r.faultA + '% : B차량(상대) ' + r.faultB + '%');
+  if (r.faultTable && r.faultTable.applied) {
+    const ft = r.faultTable;
+    lines.push('- 표준 기본 비율표: ' + (ft.typeName || ft.typeKey) + ' (' + (ft.tableBase ? ft.tableBase[0] + ':' + ft.tableBase[1] : '-') + ' · ' + (ft.law || '') + ' · 허용 ±' + (ft.tolerance || 20) + '%p)' + (ft.corrected ? ' — 표 기준 교정 적용' : ' — 범위 내 유지') + (ft.original ? ' (모델 제안 ' + ft.original[0] + ':' + ft.original[1] + ')' : ''));
+  }
+  if (r.sceneFacts && typeof r.sceneFacts === 'object') {
+    const sf = r.sceneFacts;
+    lines.push('');
+    lines.push('[1단계 영상 사실 카드(sceneFacts)]');
+    lines.push('  · 도로 구조: ' + (sf.roadLayout || '확인 불가'));
+    lines.push('  · 신호(A/B): ' + (sf.signalStateA || '확인 불가') + ' / ' + (sf.signalStateB || '확인 불가'));
+    lines.push('  · 관련 차량 수: ' + (Number(sf.relevantVehiclesCount) || 0) + '대');
+    lines.push('  · A차량 기동: ' + (sf.aManeuver || '확인 불가') + ' / B차량(상대) 기동: ' + (sf.bManeuver || '확인 불가'));
+    if (sf.entrySideB) lines.push('  · B 접근 방향: ' + sf.entrySideB);
+    lines.push('  · 접촉 확인: ' + (sf.contactConfirmed === true ? '영상에서 접촉·추돌 확인' : '접촉 장면 미확인·비접촉 정황'));
+    if (sf.impactMomentSec != null) lines.push('  · 충돌 추정 시각: ' + Number(sf.impactMomentSec).toFixed(1) + '초');
+    if (Array.isArray(sf.irrelevantPassingVehicles) && sf.irrelevantPassingVehicles.length) {
+      lines.push('  · 무관하게 지나간 차량(상대 차량 아님): ' + sf.irrelevantPassingVehicles.join(' / '));
+    }
+    if (Array.isArray(sf.uncertaintyFlags) && sf.uncertaintyFlags.length) lines.push('  · 불확실성 플래그: ' + sf.uncertaintyFlags.join(' · '));
+    if (sf.evidenceSummary) lines.push('  · 근거: ' + sf.evidenceSummary);
+  }
   if (r.extremeRatioCaution === true || Number(r.faultA) === 0 || Number(r.faultB) === 0) lines.push('- ' + AI_EXTREME_CAUTION_TEXT);
   if (r.singleChannelConditional === true) lines.push('- ' + (r.conditionalNote || '단일 채널(전/후방 미구비) 조건부 참고 추정 — B차량 주행 경로·속도·사각지대 미확인으로 확정 불가'));
   lines.push('- 신뢰도: ' + r.confidence + ' / 접촉 상태: ' + r.contactStatus + ' / A·B 동일사고: ' + sic.verdict + (sic.note ? ' (' + sic.note + ')' : ''));
