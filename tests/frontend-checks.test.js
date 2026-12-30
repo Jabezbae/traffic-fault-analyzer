@@ -5,7 +5,8 @@
  *  · 인라인 <script> 문법(node --check) 검증
  *  · 화면 순서(1 영상 → 2 유형 → 3 AI → 결과 보라 게이지 → 4 의뢰인 → 5 요약) 불변 확인
  *  · ACCIDENT_TYPES 49종 baseA/baseB ↔ lib/faultTable.js 1:1 정합
- *  · MODIFIERS 24개 id ↔ api/analyze.js MODIFIER_IDS, 11종 자동체크 금지 목록 정합
+ *  · MODIFIERS 26개 id ↔ api/analyze.js MODIFIER_IDS, 11종 자동체크 금지 목록 정합
+ *  · 실선 진로변경 위반(a_solid_line·b_solid_line) A·B 대칭 · 규칙 32(다) 실선 확인 지침
  *  · 중복 id 없음, 2단계/Files API/모델 메타 칩 문자열 존재
  *
  * 실행: node tests/frontend-checks.test.js
@@ -91,18 +92,39 @@ function ok(name, cond, detail) {
 {
   const modsBlock = html.slice(html.indexOf('const MODIFIERS = ['), html.indexOf('const MODIFIERS = [') + 4000);
   const ids = Array.from(modsBlock.matchAll(/\{ id: '([a-z_]+)'/g)).map(x => x[1]);
-  ok('index.html MODIFIERS 24개', ids.length === 24, String(ids.length));
+  ok('index.html MODIFIERS 26개', ids.length === 26, String(ids.length));
   const serverMatch = /const MODIFIER_IDS = \[([\s\S]*?)\];/.exec(analyze);
   const serverIds = Array.from((serverMatch ? serverMatch[1] : '').matchAll(/'([a-z_]+)'/g)).map(x => x[1]);
-  ok('서버 MODIFIER_IDS 24개', serverIds.length === 24, String(serverIds.length));
+  ok('서버 MODIFIER_IDS 26개', serverIds.length === 26, String(serverIds.length));
   const missing = ids.filter(id => !serverIds.includes(id));
   ok('수정요소 id 서버·프론트 일치', missing.length === 0, missing.join(','));
+
+  // 실선 진로변경 위반(a_solid_line·b_solid_line) — 기존 사각지대 끼어들기와 동일 구조·대칭(+10% / -10%)
+  const solidA = /^\s*\{ id: 'a_solid_line', group: 'A', text: '([^']+)', deltaA: (-?\d+) \}/m.exec(modsBlock);
+  const solidB = /^\s*\{ id: 'b_solid_line', group: 'B', text: '([^']+)', deltaA: (-?\d+) \}/m.exec(modsBlock);
+  ok('a_solid_line: A 그룹 · A 실선 진로변경 위반 · +10% · deltaA +10', !!solidA && solidA[2] === '10' && solidA[1] === 'A 실선 진로변경 위반 (A +10%)', solidA && solidA[0]);
+  ok('b_solid_line: B 그룹 · B 실선 진로변경 위반 · +10% · deltaA -10', !!solidB && solidB[2] === '-10' && solidB[1] === 'B 실선 진로변경 위반 (B +10%)', solidB && solidB[0]);
+  ok('실선 진로변경 위반 id 프론트·서버 모두 존재', ['a_solid_line', 'b_solid_line'].every(id => ids.includes(id) && serverIds.includes(id)));
+  const aIds = ids.filter(id => id.indexOf('a_') === 0);
+  const bIds = ids.filter(id => id.indexOf('b_') === 0);
+  const asym = aIds.filter(id => !bIds.includes('b_' + id.slice(2))).concat(bIds.filter(id => !aIds.includes('a_' + id.slice(2))));
+  ok('A차량 11 · B차량 11 대칭(대소문자 짝 일치)', aIds.length === 11 && bIds.length === 11 && asym.length === 0, aIds.length + '/' + bIds.length + ' asym=' + asym.join(','));
+  ok('index.html 칩 법적 근거 안내: 도로교통법 제14조 제5항', html.indexOf('도로교통법 제14조 제5항') >= 0 && html.indexOf('A 실선 진로변경 위반 (A +10%)') >= 0 && html.indexOf('B 실선 진로변경 위반 (B +10%)') >= 0);
 
   const unconfBlock = /const AI_MOD_UNCONFIRMABLE = \[([\s\S]*?)\];/.exec(html);
   const unconfClient = Array.from((unconfBlock ? unconfBlock[1] : '').matchAll(/'([a-z_]+)'/g)).map(x => x[1]);
   const unconfServerBlock = /const MODIFIER_UNCONFIRMABLE_IDS = \[([\s\S]*?)\];/.exec(analyze);
   const unconfServer = Array.from((unconfServerBlock ? unconfServerBlock[1] : '').matchAll(/'([a-z_]+)'/g)).map(x => x[1]);
   ok('11종 자동체크 금지 목록 일치', unconfClient.length === 11 && unconfServer.length === 11 && unconfClient.every(x => unconfServer.includes(x)), unconfClient.length + '/' + unconfServer.length);
+  ok('실선 진로변경 위반은 자동체크 금지 목록에 없음(시각 확인 가능)', ['a_solid_line', 'b_solid_line'].every(id => !unconfClient.includes(id) && !unconfServer.includes(id)));
+
+  // 규칙 32(다) — 백색 실선(진로변경 금지구간) 위반 여부 지침
+  ok('규칙 32(다) 백색 실선 · 도로교통법 제14조 제5항 점검 항목', analyze.indexOf('(다) 백색 실선(진로변경 금지구간) 위반 여부(도로교통법 제14조 제5항)') >= 0);
+  ok('규칙 32(다) 명확한 실선 → 실선 진로변경 위반 확인 · a_solid_line/b_solid_line 자동 체크 검토', analyze.indexOf('실선 진로변경 위반 확인') >= 0 && analyze.indexOf('a_solid_line(A차량)·b_solid_line(B차량) 자동 체크를 검토') >= 0);
+  ok('규칙 32(다) 앞지르기 금지 장소(제22조 제3항) → 교특법 제3조 제2항 제4호(12대 중과실) 검토 메모', analyze.indexOf('도로교통법 제22조 제3항') >= 0 && analyze.indexOf('교통사고처리 특례법 제3조 제2항 제4호(12대 중과실) 검토 메모') >= 0);
+  ok('규칙 32(다) 불분명하면 실선·점선 구분 미확인 · 단정 금지', analyze.indexOf('실선·점선 구분 미확인') >= 0 && analyze.indexOf('실선 위반으로 단정하지 마세요') >= 0);
+  ok('규칙 33 화이트리스트 안내에 a_solid_line · b_solid_line 추가', analyze.indexOf('a_solid_line(A 실선 진로변경 위반 — A +10%)') >= 0 && analyze.indexOf('b_solid_line(B 실선 진로변경 위반 — B +10%)') >= 0);
+  ok('스키마 enum은 MODIFIER_IDS(26개) 참조', analyze.indexOf('items: { type: \'STRING\', enum: MODIFIER_IDS }') >= 0);
 }
 
 // ---- 5) 2단계 판독 · Files API · 모델 메타 UI ----

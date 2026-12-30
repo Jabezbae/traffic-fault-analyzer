@@ -351,6 +351,37 @@ function ok(name, cond, detail) {
     ok('9 유료 키 없음 503', res.statusCode === 503 && out.code === 'FILES_API_KEY_MISSING', JSON.stringify(out));
   }
 
+  // ================= 10) 실선 진로변경 위반(a_solid_line·b_solid_line) 감지·규칙 32 =================
+  {
+    calls.length = 0;
+    process.env.GEMINI_PAID_API_KEY = '';
+    geminiResponder = async () => geminiOk(baseReport({
+      detectedModifiers: {
+        checkedIds: ['b_solid_line', 'a_solid_line', 'not_a_real_id', 'b_no_blinker'],
+        reviewLabels: []
+      }
+    }), 'gemini-test-primary');
+    const handler = await loadAnalyze();
+    const res = makeRes();
+    await handler(makeReq({ body: { aFrames: [frame(1), frame(2)], narrative: 'B차량이 백색 실선을 넘어 진로변경한 사고' } }), res);
+    const out = res.json();
+    const dm = out && out.report && out.report.detectedModifiers;
+    const ids = (dm && dm.checkedIds) || [];
+    const modelCall = calls.find(c => c.url.indexOf('/v1beta/models/') >= 0);
+    const payload = modelCall ? JSON.parse(modelCall.opts.body) : null;
+    const promptText = payload ? payload.contents[0].parts[0].text : '';
+    const schemaProps = payload ? (((payload.generationConfig || {}).responseSchema || {}).properties || {}) : {};
+    const dmSchema = schemaProps.detectedModifiers ? (schemaProps.detectedModifiers.properties || {}) : {};
+    const enumIds = ((dmSchema.checkedIds || {}).items || {}).enum || [];
+    ok('10 a_solid_line·b_solid_line 자동 체크 통과', ids.includes('a_solid_line') && ids.includes('b_solid_line'), JSON.stringify(ids));
+    ok('10 화이트리스트 밖 id 제거', !ids.includes('not_a_real_id'), JSON.stringify(ids));
+    ok('10 b_no_blinker는 자동 체크 제외(확인 안내로 전환)', !ids.includes('b_no_blinker'), JSON.stringify(ids));
+    ok('10 스키마 enum 26개에 a_solid_line·b_solid_line 포함', enumIds.length === 26 && enumIds.includes('a_solid_line') && enumIds.includes('b_solid_line') && enumIds.includes('a_blindspot_cutin'), String(enumIds.length));
+    ok('10 프롬프트 규칙 32(다) 백색 실선 지침 포함', promptText.indexOf('(다) 백색 실선(진로변경 금지구간) 위반 여부(도로교통법 제14조 제5항)') >= 0);
+    ok('10 프롬프트 규칙 32(다) 실선·점선 구분 미확인 · 단정 금지 포함', promptText.indexOf('실선·점선 구분 미확인') >= 0 && promptText.indexOf('실선 위반으로 단정하지 마세요') >= 0);
+    ok('10 프롬프트 규칙 32(다) 12대 중과실(제3조 제2항 제4호) 검토 메모 포함', promptText.indexOf('교통사고처리 특례법 제3조 제2항 제4호(12대 중과실)') >= 0);
+  }
+
   const failed = results.filter(r => !r.pass);
   console.log('');
   results.forEach(r => console.log((r.pass ? 'PASS  ' : 'FAIL  ') + r.name + (r.pass ? '' : '  [' + r.detail + ']')));

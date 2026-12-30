@@ -1273,8 +1273,8 @@
       <label class="field-label">수정요소 (A차량 · B차량 · 공통 환경별 선택)</label>
       <div class="ai-mod-bar" id="aiModBar" role="status" aria-live="polite" hidden></div>
       <div class="mod-groups" id="modChips"></div>
-      <p class="mod-sym-note">A차량과 B차량에 같은 기준(명백한 선진입 · 방향지시등 미점등 · 급진로변경/급진입 · 초근거리 끼어들기 · 과속 · 이유 없는 급제동 · 중과실 · 사각지대 끼어들기)이 각각 따로 적용됩니다. 해당하는 차량의 항목만 골라 주세요.</p>
-      <p class="mod-sym-note mod-law-note">⚖ 사각지대 끼어들기 법적 근거: 도로교통법 제19조 제3항(진로변경 금지) · 제23조(끼어들기 금지) — A차량·B차량 같은 기준</p>
+      <p class="mod-sym-note">A차량과 B차량에 같은 기준(명백한 선진입 · 방향지시등 미점등 · 급진로변경/급진입 · 초근거리 끼어들기 · 과속 · 이유 없는 급제동 · 중과실 · 사각지대 끼어들기 · 실선 진로변경 위반)이 각각 따로 적용됩니다. 해당하는 차량의 항목만 골라 주세요.</p>
+      <p class="mod-sym-note mod-law-note">⚖ 사각지대 끼어들기 법적 근거: 도로교통법 제19조 제3항(진로변경 금지) · 제23조(끼어들기 금지) / 실선 진로변경 위반 법적 근거: 도로교통법 제14조 제5항(진로변경이 금지된 장소) — A차량·B차량 같은 기준</p>
       <p class="summary-help" style="margin-top:10px;">※ 난폭운전 · 보복운전 · 보험사기 의심 정황은 상단 탭에서 각각 따로 진단할 수 있습니다.</p>
     </div>
 
@@ -1848,7 +1848,7 @@ const FRAUD_EVIDENCE = [
 ];
 
 const MODIFIERS = [
-  // 🔵 A차량 (본인·기준 차량) — 10개
+  // 🔵 A차량 (본인·기준 차량) — 11개
   { id: 'a_early', group: 'A', text: 'A 명백한 선진입 (A -10%)', deltaA: -10 },
   { id: 'a_no_blinker', group: 'A', text: 'A 방향지시등 미점등 (A +10%)', deltaA: 10 },
   { id: 'a_sudden_lane', group: 'A', text: 'A 급진로변경/급진입 (A +10%)', deltaA: 10 },
@@ -1859,7 +1859,8 @@ const MODIFIERS = [
   { id: 'a_bus_lane', group: 'A', text: 'A 전용차로 위반 (A +10%)', deltaA: 10 },
   { id: 'a_no_triangle', group: 'A', text: 'A 삼각대·표지 미설치 (A +10%)', deltaA: 10 },
   { id: 'a_blindspot_cutin', group: 'A', text: 'A 사각지대 끼어들기 (A +10%)', deltaA: 10 },
-  // 🔴 B차량 (상대방 차량) — 10개 (A차량과 동일한 10개 기준을 대칭 적용)
+  { id: 'a_solid_line', group: 'A', text: 'A 실선 진로변경 위반 (A +10%)', deltaA: 10 },
+  // 🔴 B차량 (상대방 차량) — 11개 (A차량과 동일한 11개 기준을 대칭 적용)
   { id: 'b_early', group: 'B', text: 'B 명백한 선진입 (B -10%)', deltaA: 10 },
   { id: 'b_no_blinker', group: 'B', text: 'B 방향지시등 미점등 (B +10%)', deltaA: -10 },
   { id: 'b_sudden_lane', group: 'B', text: 'B 급진로변경/급진입 (B +10%)', deltaA: -10 },
@@ -1870,6 +1871,7 @@ const MODIFIERS = [
   { id: 'b_bus_lane', group: 'B', text: 'B 전용차로 위반 (B +10%)', deltaA: -10 },
   { id: 'b_no_triangle', group: 'B', text: 'B 삼각대·표지 미설치 (B +10%)', deltaA: -10 },
   { id: 'b_blindspot_cutin', group: 'B', text: 'B 사각지대 끼어들기 (B +10%)', deltaA: -10 },
+  { id: 'b_solid_line', group: 'B', text: 'B 실선 진로변경 위반 (B +10%)', deltaA: -10 },
   // ⚪ 공통 · 도로/사고 환경 — 4개
   // 환경 4종은 A차량 일방 가산 없음(deltaA: 0) — 양측 공통 '환경 참고 배지'로만 표시하고 비율은 바꾸지 않는다.
   { id: 'night', group: 'C', text: '야간·악천후 시야불량 (환경 참고 · 비율 무변경)', deltaA: 0 },
