@@ -725,6 +725,11 @@
   .ai-audio-events-note b { display: block; margin-bottom: 2px; }
   .ai-audio-events-note ul { margin: 0; padding-left: 16px; }
   .ai-audio-events-note li { margin: 0; }
+  .ai-motion-note {
+    margin: 0 0 10px; padding: 0 2px; max-width: 100%;
+    font-size: 11.5px; line-height: 1.5; color: var(--muted);
+    word-break: keep-all; overflow-wrap: anywhere;
+  }
   .ai-strip-head .ai-range-txt { font-family: 'JetBrains Mono', monospace; font-size: 11px; text-align: right; }
   .ai-strip-head .ai-range-txt.ai-status-txt { font-family: inherit; font-size: 12px; color: var(--text); line-height: 1.4; word-break: keep-all; max-width: 72%; }
   .ai-strip { display: flex; gap: 6px; overflow-x: auto; margin-top: 6px; padding-bottom: 4px; max-width: 100%; }
@@ -3642,6 +3647,7 @@ function onAiMediaLoaded(ch, file, url) {
   const gen = ch.gen;
   ch.frames = [];
   ch.audioEvents = [];
+  ch.motionSummary = null;
   aiSetAudioEventsBadge(ch, []);
   ch.mode = ch.isVideo ? 'native' : 'photo';
   ch.file = file;
@@ -3861,6 +3867,7 @@ function onAiMediaCleared(ch) {
   clearTimeout(ch.timer);
   ch.pending = null;
   ch.frames = [];
+  ch.motionSummary = null;
   ch.mode = ''; ch.file = null; ch.autoTried = false;
   if (ch.convertedUrl) { try { URL.revokeObjectURL(ch.convertedUrl); } catch (e) {} ch.convertedUrl = ''; }
   if (ch.videoEl && ch.onVidError) { try { ch.videoEl.removeEventListener('error', ch.onVidError); } catch (e) {} ch.onVidError = null; }
@@ -4117,6 +4124,141 @@ function aiAudioEventsSummaryText(events) {
   return '🔊 충격음 실측: ' + events.slice(0, AI_AUDIO_EVENT_SCAN.maxEvents).map(aiAudioEventRangeText).join(', ');
 }
 
+/* ---- ①-4 구간별 주행 상태 자동 측정 (2026-12-30 · 기기 안 · 추가 디코딩 0ms) ----
+ * detectImpactCandidates 가 이미 96×54 흑백 프레임(0.5~0.9초 간격)으로 모은 인접 프레임 평균 절대 밝기차(0~255)를 재활용한다.
+ * 각 샘플 구간을 정차 / 저속 이동 / 주행으로 분류 → 1초 미만 튐 평활화 → 연속 구간 최대 5개로 압축.
+ *  - 정차 임계 = max(2.2, 하위 25분위 × 3.0) (상한 5.0) — 카메라마다 다른 정지 노이즈를 흡수.
+ *    실측 32093(전방) 정지 구간 mad: 1.1~4.5(간헐 변동 포함) · 출발 6.7초 이후 9~32 → 임계 5.0·주행 임계 10.0에서 정차/주행이 갈린다.
+ *    실측 32094(후방) 정지 구간 mad: 0.7~2.3 · 출발 6.7~10.9초 5.5~25.8 → 임계 2.8·주행 임계 7.0.
+ *  - 파생 태그는 실측 구간 경계에서만 만든다(추정 금지):
+ *    · departureAfterStop — 충격음/피크 시각 이전(12초 안)에 '정차(≥1.5초) → 이동' 전이가 있음
+ *    · mostlyStationary — 전체 구간의 85% 이상이 정차 */
+const AI_MOTION_SUMMARY = {
+  stopThreshold: 2.2,
+  noiseQuantile: 0.25,
+  noiseFactor: 3.0,
+  stopCap: 5.0,
+  driveThreshold: 7.0,
+  minSmoothSec: 1.0,
+  minStopSec: 1.5,
+  departureWindowSec: 12.0,
+  mostlyStationaryRatio: 0.85,
+  maxSegments: 5
+};
+
+// sampleTimes: [t0..tN] 오름차순 샘플 시각 · diffs: [d0..dN-1] (d[j] = t[j]와 t[j+1] 프레임의 평균 절대 밝기차, 0~255 단위)
+// opts.anchorSec: 충격음(첫 충격음) 또는 화면 피크 시각 — 없으면 null.
+function aiMotionSummaryFromSamples(sampleTimes, diffs, opts) {
+  opts = opts || {};
+  const cfg = AI_MOTION_SUMMARY;
+  if (!Array.isArray(sampleTimes) || !Array.isArray(diffs)) return null;
+  const ivs = [];
+  const n = Math.min(diffs.length, sampleTimes.length - 1);
+  for (let i = 0; i < n; i++) {
+    const a = Number(sampleTimes[i]), b = Number(sampleTimes[i + 1]);
+    if (!isFinite(a) || !isFinite(b) || b <= a) continue;
+    ivs.push({ start: a, end: b, v: Math.max(0, Number(diffs[i]) || 0) });
+  }
+  if (ivs.length < 3) return null;
+  const span = ivs[ivs.length - 1].end - ivs[0].start;
+  if (!(span >= 1.5)) return null;
+  const sorted = ivs.map(x => x.v).sort((x, y) => x - y);
+  const p25 = sorted[Math.floor((sorted.length - 1) * cfg.noiseQuantile)];
+  const stopT = Math.round(Math.min(cfg.stopCap, Math.max(cfg.stopThreshold, p25 * cfg.noiseFactor)) * 10) / 10;
+  const driveT = Math.max(cfg.driveThreshold, stopT * 2);
+  const labelOf = v => (v < stopT ? '정차' : (v <= driveT ? '저속 이동' : '주행'));
+  // ① 인접 구간 합치기
+  let runs = [];
+  ivs.forEach(iv => {
+    const lb = labelOf(iv.v);
+    const last = runs[runs.length - 1];
+    if (last && last.label === lb) { last.end = iv.end; last.sum += iv.v; last.n += 1; }
+    else runs.push({ start: iv.start, end: iv.end, label: lb, sum: iv.v, n: 1 });
+  });
+  // 마지막 샘플 이후 구간(추출 구간 끝까지의 샘플 간격 미만 꼬리)은 직전 실측 상태를 그대로 이어 표기
+  const rangeEnd = (typeof opts.endSec === 'number' && isFinite(opts.endSec)) ? opts.endSec : null;
+  if (rangeEnd != null && runs.length) {
+    const tailGap = rangeEnd - runs[runs.length - 1].end;
+    const stepGap = ivs[ivs.length - 1].end - ivs[ivs.length - 1].start;
+    if (tailGap > 0 && tailGap <= stepGap * 1.5) runs[runs.length - 1].end = rangeEnd;
+  }
+  const mergeInto = (k, tgt) => {
+    const r = runs[k];
+    runs[tgt].start = Math.min(runs[tgt].start, r.start);
+    runs[tgt].end = Math.max(runs[tgt].end, r.end);
+    runs[tgt].sum += r.sum; runs[tgt].n += r.n;
+    runs.splice(k, 1);
+    for (let i = runs.length - 1; i > 0; i--) {
+      if (runs[i].label === runs[i - 1].label) {
+        runs[i - 1].end = runs[i].end; runs[i - 1].sum += runs[i].sum; runs[i - 1].n += runs[i].n;
+        runs.splice(i, 1);
+      }
+    }
+  };
+  // ② 1초 미만 짧은 튐 평활화 — 앞 구간(맨 앞이면 뒤 구간)에 흡수
+  let guard = 0;
+  while (runs.length > 1 && guard++ < 100) {
+    let k = -1;
+    for (let i = 0; i < runs.length; i++) { if (runs[i].end - runs[i].start < cfg.minSmoothSec) { k = i; break; } }
+    if (k < 0) break;
+    mergeInto(k, k > 0 ? k - 1 : k + 1);
+  }
+  // ③ 최대 5개 구간으로 압축 — 가장 짧은 구간부터 평균 변화량이 가까운 이웃에 흡수
+  guard = 0;
+  while (runs.length > cfg.maxSegments && guard++ < 100) {
+    let k = 0, best = Infinity;
+    runs.forEach((r, i) => { const d = r.end - r.start; if (d < best) { best = d; k = i; } });
+    const m = runs[k].sum / runs[k].n;
+    let tgt;
+    if (k === 0) tgt = 1;
+    else if (k === runs.length - 1) tgt = k - 1;
+    else {
+      const dmPrev = Math.abs(runs[k - 1].sum / runs[k - 1].n - m);
+      const dmNext = Math.abs(runs[k + 1].sum / runs[k + 1].n - m);
+      tgt = dmPrev <= dmNext ? k - 1 : k + 1;
+    }
+    mergeInto(k, tgt);
+  }
+  const round1 = v => Math.round(v * 10) / 10;
+  const segments = runs.map(r => ({ startSec: round1(r.start), endSec: round1(r.end), label: r.label }));
+  const stationarySec = runs.reduce((s, r) => s + (r.label === '정차' ? r.end - r.start : 0), 0);
+  const spanAll = runs.length ? (runs[runs.length - 1].end - runs[0].start) : 0;
+  const stationaryRatio = spanAll > 0 ? stationarySec / spanAll : 0;
+  const anchorSec = (typeof opts.anchorSec === 'number' && isFinite(opts.anchorSec)) ? opts.anchorSec : null;
+  let departureAfterStop = false, departureSec = null;
+  for (let i = 1; i < runs.length; i++) {
+    if (runs[i - 1].label !== '정차' || runs[i].label === '정차') continue;
+    if (runs[i - 1].end - runs[i - 1].start < cfg.minStopSec) continue;
+    const t = runs[i].start;
+    if (anchorSec == null || (t <= anchorSec && anchorSec - t <= cfg.departureWindowSec)) {
+      departureAfterStop = true; departureSec = round1(t); break;
+    }
+  }
+  return {
+    segments: segments,
+    departureAfterStop: departureAfterStop,
+    departureSec: departureSec,
+    mostlyStationary: stationaryRatio >= cfg.mostlyStationaryRatio,
+    stationaryRatio: Math.round(stationaryRatio * 100) / 100,
+    stopThreshold: stopT,
+    anchorSec: anchorSec,
+    sampleStepSec: round1(ivs[0].end - ivs[0].start)
+  };
+}
+
+// 분석서·프롬프트 공용 요약 문자열 — 예: "0.0~6.7초 정차 → 6.7~11.8초 주행(출발) → 11.8~20.2초 정차"
+function aiMotionSummaryText(ms) {
+  if (!ms || !Array.isArray(ms.segments) || !ms.segments.length) return '';
+  let depIdx = -1;
+  if (ms.departureAfterStop) {
+    for (let i = 1; i < ms.segments.length; i++) {
+      if (ms.segments[i - 1].label === '정차' && ms.segments[i].label !== '정차') { depIdx = i; break; }
+    }
+  }
+  const f1 = v => (Math.round((Number(v) || 0) * 10) / 10).toFixed(1);
+  return ms.segments.map((s, i) => f1(s.startSec) + '~' + f1(s.endSec) + '초 ' + s.label + (i === depIdx ? '(출발)' : '')).join(' → ');
+}
+
 // File/Blob(또는 ArrayBuffer)에서 오디오 트랙을 decodeAudioData로 고속 스캔.
 // 무음·오디오 없음·AVI 등 미지원 컨테이너·디코딩 실패·용량/예산 초과 → 예외 없이 null(조용히 ②·③ 폴백).
 async function aiAudioImpactScan(fileOrBuffer, start, end) {
@@ -4260,11 +4402,15 @@ async function detectImpactCandidates(video, start, end, opts) {
     localDiff.push(p.local);
     scoreTimes.push(times[i]);
   }
+  // 구간별 주행 상태 자동 측정용 — 이미 모은 샘플 시각과 인접 프레임 평균 절대 밝기차(0~255)를 그대로 넘긴다(추가 디코딩 0ms)
+  const track = { sampleTimes: times.slice(), mad: motion.map(v => Math.round(v * 255 * 100) / 100), stepSec: Math.round(step * 100) / 100 };
+  if (opts && opts.trackSink) { opts.trackSink.sampleTimes = track.sampleTimes; opts.trackSink.mad = track.mad; opts.trackSink.stepSec = track.stepSec; }
   const peak = aiImpactPickPeak(scores, scoreTimes, start, end);
   if (peak) {
     peak.kind = 'visual';
     peak.samples = grays.length;
     peak.elapsedMs = Math.round(now() - t0);
+    peak.track = track;
     return peak;
   }
   // ③ 둘 다 잔잔할 때: 정차 시점 · 측면 근접(국부 변화) 구간을 집중 지점으로 고른다.
@@ -4272,6 +4418,7 @@ async function detectImpactCandidates(video, start, end, opts) {
   if (focus) {
     focus.samples = grays.length;
     focus.elapsedMs = Math.round(now() - t0);
+    focus.track = track;
     return focus;
   }
   return null;
@@ -4413,6 +4560,7 @@ async function extractAiFrames(ch) {
   const count = Math.max(1, Math.min(cap, Math.max(4, Math.round(span / 1.2) + 2)));
   aiSetImpactBadge(ch, '');
   aiSetAudioEventsBadge(ch, []);
+  ch.motionSummary = null;
   setAiStripNote(ch, '장면 추출 중…');
   try { vid.pause(); } catch (e) {}
 
@@ -4424,7 +4572,8 @@ async function extractAiFrames(ch) {
   if (aiImpactEligible(ch, count)) {
     aiSetStripStatus(ch, '충격음·화면 변화 자동 감지 중…');
     const audioP = ch.file ? aiAudioImpactScan(ch.file, start, end).catch(() => null) : Promise.resolve(null);
-    try { impact = await detectImpactCandidates(vid, start, end); } catch (e) { impact = null; }
+    const motionTrack = {};
+    try { impact = await detectImpactCandidates(vid, start, end, { trackSink: motionTrack }); } catch (e) { impact = null; }
     if (ch.gen !== gen || aiGetChannel(ch.id) !== ch) return;
     try { audioPeak = await audioP; } catch (e) { audioPeak = null; }
     if (ch.gen !== gen || aiGetChannel(ch.id) !== ch) return;
@@ -4433,6 +4582,15 @@ async function extractAiFrames(ch) {
     if (audioAnchor) { focusTime = audioAnchor.t; focusKind = 'audio'; }
     else if (audioPeak && audioPeak.peakTime != null) { focusTime = audioPeak.peakTime; focusKind = 'audio'; }
     else if (impact && impact.peakTime != null) { focusTime = impact.peakTime; focusKind = impact.kind || 'visual'; }
+    // A차량 구간별 주행 상태 실측(정차 → 출발/이동 → 정차) — 방금 모은 프레임 변화량 재활용(추가 디코딩 0ms)
+    try {
+      if (motionTrack.mad && motionTrack.sampleTimes) {
+        ch.motionSummary = aiMotionSummaryFromSamples(motionTrack.sampleTimes, motionTrack.mad, {
+          anchorSec: audioAnchor ? audioAnchor.t : (impact && impact.peakTime != null ? impact.peakTime : null),
+          endSec: end
+        });
+      }
+    } catch (e) { ch.motionSummary = null; }
   }
 
   // 2) 타임스탬프 배치: 충격음 앵커가 있으면 접근~충격 집중 슬롯(첫 충격 기준), 화면 감지는 하이브리드, 없으면 균등 샘플링
@@ -4666,7 +4824,19 @@ function aiPayloadToBody(cur, narrative, hints) {
     audioEvents: cur.channels.reduce((acc, c) => acc.concat((Array.isArray(c.audioEvents) ? c.audioEvents : []).slice(0, AI_AUDIO_EVENT_SCAN.maxEvents).map(e => ({
       role: c.role, angle: aiSafeAngle(c.role, c.angle),
       startSec: e.startSec, endSec: e.endSec, peak: e.peak, ratio: e.ratio, clipped: !!e.clipped
-    }))), [])
+    }))), []),
+    // 구간별 주행 상태 실측(프레임 배경 변화량 기반 · 기기 안) — 서버 motionSummaries 정규화 스키마와 일치
+    motionSummaries: cur.channels.reduce((acc, c) => {
+      const ms = c.motionSummary;
+      if (!ms || !Array.isArray(ms.segments) || !ms.segments.length) return acc;
+      acc.push({
+        role: c.role, angle: aiSafeAngle(c.role, c.angle),
+        segments: ms.segments.slice(0, AI_MOTION_SUMMARY.maxSegments).map(s => ({ startSec: s.startSec, endSec: s.endSec, label: s.label })),
+        departureAfterStop: !!ms.departureAfterStop,
+        mostlyStationary: !!ms.mostlyStationary
+      });
+      return acc;
+    }, [])
   };
 }
 
@@ -4679,7 +4849,10 @@ async function aiBuildPayload(liveChannels, photos, narrative, hints) {
   const clone = chs => chs.map(c => ({
     id: c.id, role: c.role, angle: c.angle, primary: c.primary,
     frames: c.frames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
-    audioEvents: (Array.isArray(c.audioEvents) ? c.audioEvents : []).map(e => ({ startSec: e.startSec, endSec: e.endSec, peakSec: e.peakSec, peak: e.peak, ratio: e.ratio, clipped: !!e.clipped }))
+    audioEvents: (Array.isArray(c.audioEvents) ? c.audioEvents : []).map(e => ({ startSec: e.startSec, endSec: e.endSec, peakSec: e.peakSec, peak: e.peak, ratio: e.ratio, clipped: !!e.clipped })),
+    motionSummary: (c.motionSummary && Array.isArray(c.motionSummary.segments) && c.motionSummary.segments.length)
+      ? { segments: c.motionSummary.segments.map(s => ({ startSec: s.startSec, endSec: s.endSec, label: s.label })), departureAfterStop: !!c.motionSummary.departureAfterStop, mostlyStationary: !!c.motionSummary.mostlyStationary }
+      : null
   }));
   let cur = {
     channels: clone(liveChannels),
@@ -4889,6 +5062,7 @@ function aiEvidenceFromPayload(payload) {
   return {
     channels: channels,
     audioEvents: allAudio,
+    motionSummaries: Array.isArray(payload.motionSummaries) ? payload.motionSummaries : [],
     photos: (payload.photos || []).map(p => ({ timestamp: p.label + (p.roleTag && p.roleTag !== '미분류' ? ' · ' + p.roleTag : ''), label: p.label, roleTag: p.roleTag || '미분류', dataUrl: p.dataUrl }))
   };
 }
@@ -4905,6 +5079,7 @@ function aiEvidenceHtml(evidence) {
   if (!rows.length) return '';
   return '<section class="ai-sec ai-evidence-sec"><h3>🖼 판독에 사용된 장면</h3>' +
     aiEvidenceAudioHtml(evidence) +
+    aiEvidenceMotionHtml(evidence) +
     '<p class="ai-evidence-hint no-print">장면을 탭하면 크게 볼 수 있어요. 크게 본 화면에서 ← 이전 · 다음 → 으로 같은 채널의 다른 장면도 넘겨 볼 수 있습니다.</p>' +
     rows.map(r =>
       '<h4>' + escHtml(r.label) + ' · ' + r.frames.length + '장</h4><div class="ai-evidence-strip" data-ai-evidence-label="' + escHtml(r.label) + '">' +
@@ -4924,6 +5099,21 @@ function aiEvidenceAudioHtml(evidence) {
   });
   if (!lines.length) return '';
   return '<div class="ai-audio-events-note" id="aiAudioEventsNote"><b>🔊 충격음 실측(브라우저 Web Audio 파형 분석)</b><ul>' + lines.join('') + '</ul></div>';
+}
+
+/* 구간별 주행 상태 실측 요약 — 오디오 박스 아래 1줄 (실측된 채널만 표시) */
+function aiEvidenceMotionHtml(evidence) {
+  const list = Array.isArray(evidence.motionSummaries) ? evidence.motionSummaries : [];
+  const parts = [];
+  list.forEach(ms => {
+    if (!ms || !Array.isArray(ms.segments) || !ms.segments.length) return;
+    const txt = aiMotionSummaryText(ms);
+    if (!txt) return;
+    const who = ms.role === 'A' ? 'A차량' : (ms.role === 'B' ? 'B차량' : '목격·CCTV');
+    parts.push(who + ' · ' + (ms.angle || '전방') + ' — ' + txt);
+  });
+  if (!parts.length) return '';
+  return '<div class="ai-motion-note" id="aiMotionNote">🚗 주행 상태 실측: ' + escHtml(parts.join(' / ')) + '</div>';
 }
 
 /* ===== 판독 장면 라이트박스 (같은 채널 안에서 이전/다음 이동) ===== */
