@@ -718,6 +718,11 @@
     font-size: 11px; font-weight: 700; line-height: 1.5; text-align: center; word-break: keep-all;
     background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
   }
+  .ai-strip-head .ai-video-clip-badge {
+    order: 7; flex: 0 0 100%; margin-top: 2px; padding: 3px 8px; border-radius: 8px;
+    font-size: 11px; font-weight: 700; line-height: 1.5; text-align: center; word-break: keep-all;
+    background: #dbeafe; border: 1px solid #3b82f6; color: #1e3a8a;
+  }
   .ai-audio-events-note {
     margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid #f59e0b;
     background: var(--accent-soft); font-size: 12px; line-height: 1.55; color: var(--text); word-break: keep-all;
@@ -725,6 +730,13 @@
   .ai-audio-events-note b { display: block; margin-bottom: 2px; }
   .ai-audio-events-note ul { margin: 0; padding-left: 16px; }
   .ai-audio-events-note li { margin: 0; }
+  .ai-video-clip-note {
+    margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid #3b82f6;
+    background: rgba(59, 130, 246, 0.10); font-size: 12px; line-height: 1.55; color: var(--text); word-break: keep-all;
+  }
+  .ai-video-clip-note b { display: block; margin-bottom: 2px; }
+  .ai-video-clip-note ul { margin: 0; padding-left: 16px; }
+  .ai-video-clip-note li { margin: 0; }
   .ai-motion-note {
     margin: 0 0 10px; padding: 0 2px; max-width: 100%;
     font-size: 11.5px; line-height: 1.5; color: var(--muted);
@@ -2938,6 +2950,32 @@ const AI_MAX_WIDTH = 960;
 const AI_JPEG_QUALITY = 0.72;
 const AI_PAYLOAD_BUDGET = 3.4 * 1024 * 1024;
 
+/* ---- 🎬 핵심 5~6초 실영상 클립(연속 동영상 + 오디오) → Gemini 직접 전송 (2026-12-30) ----
+ * 정지 사진 6~10장만 보내면 속도 변화·일시정지 불이행·소로→대로 진입·정차→출발·충격음을 놓치므로,
+ * 충격음 앵커(없으면 모션/시각 피크 · 그것도 없으면 영상 중앙) 기준 [anchor-3.5초, anchor+2.0초](약 5.5초)
+ * MP4 클립을 브라우저에서 ffmpeg.wasm(지연 로드)으로 잘라/압축해 Gemini에 video/mp4 inlineData로 직접 첨부한다.
+ * 용량: Vercel 4.5MB 요청 한도 → 클립 base64 합계 ≤ 3.8MB · 전체 요청 본문 ≤ 4.0MB
+ *  · 1채널: 클립 ≤ 2.6MB binary · 2채널(전방+후방): 각 ≤ 1.25MB · 3채널+: 각 ≤ 0.85MB
+ *  · 이미 H.264면 무손실 스트림 컷(-c copy · 키프레임 경계) 먼저 → 기준 초과/재인코딩 필요 시 libx264 ultrafast
+ *    640→480→360px · fps 12→10→8 · crf 32→36→40 · aac 32k(24k) mono 로 targetBytes 이하까지 압축
+ *  · 실패·초과·타임아웃이면 조용히 기존 정지 프레임 폴백(videoMode: 'frames-fallback') — 에러 토스트 없음 */
+const AI_CLIP = {
+  beforeSec: 3.5, afterSec: 2.0, minSpanSec: 3.0, maxSpanSec: 6.0,
+  targetBytes1: Math.round(2.6 * 1024 * 1024),
+  targetBytes2: Math.round(1.25 * 1024 * 1024),
+  targetBytesN: Math.round(0.85 * 1024 * 1024),
+  totalBase64Cap: Math.round(3.8 * 1024 * 1024),
+  bodyBudgetChars: Math.round(3.95 * 1024 * 1024),
+  maxClips: 3,
+  execTimeoutMs: 45000,   // ffmpeg exec 1회 상한
+  totalBudgetMs: 90000,   // 채널 전체 클립 준비 상한(엔진 로드 포함)
+  reencode: [
+    { width: 640, fps: 12, crf: 32, audioBitrate: '32k' },
+    { width: 480, fps: 10, crf: 36, audioBitrate: '32k' },
+    { width: 360, fps: 8, crf: 40, audioBitrate: '24k' }
+  ]
+};
+
 /* ---- 🎞️ 블랙박스 원본(.AVI)·미지원 코덱 자동 변환 (ffmpeg.wasm 지연 로드) ----
    평소 MP4·MOV·사진 사용자에게는 0바이트도 내려받지 않는다.
    .AVI 등 브라우저가 못 여는 파일이 올라오거나 <video>가 오류·길이 판독 실패를 낼 때만 아래 엔진을 불러온다.
@@ -3224,6 +3262,260 @@ async function aiFFmpegJob(ff, file, opts) {
     if (mounted) { try { await ff.unmount(inDir); } catch (e) {} }
     try { await ff.deleteDir(inDir); } catch (e) {}
   }
+}
+
+/* ---- 🎬 핵심 5~6초 실영상 클립 생성 (ffmpeg.wasm 지연 로드 · 실패 시 조용히 프레임 폴백) ---- */
+function aiBytesText(bytes) {
+  const b = Math.max(0, Number(bytes) || 0);
+  if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + 'MB';
+  if (b >= 1024) return Math.round(b / 1024) + 'KB';
+  return b + 'B';
+}
+// 06.6 · 12.1 (60초 이상은 1:06.6)
+function aiClipTimeShort(sec) {
+  const v = Math.max(0, Number(sec) || 0);
+  const tenths = Math.round(v * 10);
+  const whole = Math.floor(tenths / 10), d = tenths % 10;
+  if (tenths < 600) return String(whole).padStart(2, '0') + '.' + d;
+  const m = Math.floor(whole / 60), s = whole - m * 60;
+  return m + ':' + String(s).padStart(2, '0') + '.' + d;
+}
+function aiClipRangeText(startSec, endSec) {
+  return aiClipTimeShort(startSec) + '~' + aiClipTimeShort(endSec);
+}
+function aiClipTargetBytesFor(n) {
+  if (n <= 1) return AI_CLIP.targetBytes1;
+  if (n === 2) return AI_CLIP.targetBytes2;
+  return AI_CLIP.targetBytesN;
+}
+function aiU8ToBase64(bytes) {
+  let s = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  return btoa(s);
+}
+// 핵심 클립 구간: [anchor - 3.5초, anchor + 2.0초] (최소 3.0초 · 최대 6.0초)
+// anchor: ① 첫 유의미한 충격음(aiFirstImpactAnchor) ② 없으면 시각/모션 피크(impactInfo.peakTime) ③ 그것도 없으면 영상 중앙
+function aiClipRangeFor(ch) {
+  const dur = Number(ch && ch.duration) || 0;
+  if (!(dur > 0.3)) return null;
+  let anchor = null, source = 'center';
+  const a = aiFirstImpactAnchor(ch.audioEvents || []);
+  if (a && isFinite(a.t)) { anchor = Number(a.t); source = 'audio-anchor'; }
+  else if (ch.impactInfo && ch.impactInfo.peakTime != null && isFinite(Number(ch.impactInfo.peakTime))) {
+    anchor = Number(ch.impactInfo.peakTime); source = 'impact-' + (ch.impactInfo.kind || 'visual');
+  } else {
+    anchor = dur / 2;
+  }
+  anchor = Math.min(dur, Math.max(0, anchor));
+  let start = Math.max(0, anchor - AI_CLIP.beforeSec);
+  let end = Math.min(dur, anchor + AI_CLIP.afterSec);
+  if (end - start < AI_CLIP.minSpanSec) {
+    end = Math.min(dur, start + AI_CLIP.minSpanSec);
+    if (end - start < AI_CLIP.minSpanSec) start = Math.max(0, end - AI_CLIP.minSpanSec);
+  }
+  if (end - start > AI_CLIP.maxSpanSec) end = start + AI_CLIP.maxSpanSec;
+  start = Math.round(start * 10) / 10;
+  end = Math.round(end * 10) / 10;
+  if (end > dur) end = Math.floor(dur * 10) / 10;
+  if (end - start < 0.5) return null;
+  return { anchorSec: Math.round(anchor * 100) / 100, anchorSource: source, startSec: start, endSec: end, durationSec: Math.round((end - start) * 100) / 100 };
+}
+function aiVideoClipBadgeText(clip) {
+  if (!clip) return '';
+  return '🎬 핵심 영상 클립 전송: ' + aiClipRangeText(clip.startSec, clip.endSec) + '초 (' + aiBytesText(clip.bytes) + ' · ' + (clip.hasAudio ? '오디오 포함' : '오디오 없음') + ')';
+}
+function aiSetVideoClipBadge(ch, clip) {
+  const d = chDom(ch);
+  if (!d.head) return;
+  let b = d.head.querySelector('.ai-video-clip-badge');
+  const txt = clip ? aiVideoClipBadgeText(clip) : '';
+  if (!txt) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('span'); b.className = 'ai-video-clip-badge'; d.head.appendChild(b); }
+  b.textContent = txt;
+}
+// ffmpeg exec 타임아웃 가드 — 초과 시 워커 종료 + 엔진 상태 초기화(다음 호출은 재로드)
+function aiFFExecTimed(ff, args, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { ff._aiDead = true; } catch (e) {}
+      try { ff.terminate(); } catch (e) {}
+      if (AI_FF.ff === ff) AI_FF.ff = null;
+      AI_FF.loading = null;
+      const err = new Error('ffmpeg timeout'); err.code = 'FF_TIMEOUT';
+      reject(err);
+    }, timeoutMs || AI_CLIP.execTimeoutMs);
+    let p;
+    try { p = ff.exec(args); } catch (e) { clearTimeout(timer); settled = true; reject(e); return; }
+    Promise.resolve(p).then(code => {
+      if (settled) return;
+      settled = true; clearTimeout(timer); resolve(code);
+    }, err => {
+      if (settled) return;
+      settled = true; clearTimeout(timer); reject(err);
+    });
+  });
+}
+// ffmpeg 한 작업: 헤더 probe → H.264면 무손실 스트림 컷(-c copy · -ss는 -i 뒤라 종료 시각이 정확) → 초과/비H.264면 libx264 재인코딩 사다리
+async function aiFFClipJob(ff, file, range, targetBytes, budget) {
+  const id = ++AI_FF.seq;
+  const ext = aiVideoExt(file);
+  const inName = 'input' + (/^[a-z0-9]{2,5}$/.test(ext) ? '.' + ext : '');
+  const inDir = '/cin' + id, outDir = '/cout' + id, inPath = inDir + '/' + inName, outPath = outDir + '/clip.mp4';
+  const logs = [];
+  const onLog = ({ message }) => { if (logs.length < 200) logs.push(String(message)); };
+  let mounted = false;
+  const dead = () => !!ff._aiDead;
+  const t0 = aiNowMs();
+  const left = () => Math.max(0, budget.ms - (aiNowMs() - budget.t0));
+  let duration = 0, vCodec = '', hasAudio = false;
+  const readOut = async () => {
+    let data = null;
+    try { data = await ff.readFile(outPath, 'binary'); } catch (e) {}
+    try { await ff.deleteFile(outPath); } catch (e) {}
+    return (data && data.length) ? data : null;
+  };
+  await ff.createDir(inDir);
+  await ff.createDir(outDir);
+  try {
+    await ff.mount('WORKERFS', { blobs: [{ name: inName, data: file }] }, inDir);
+    mounted = true;
+    ff.on('log', onLog);
+    // 0) 헤더만 읽어 코덱(h264?) · 오디오 트랙 유무 확인 (디코딩 없음)
+    try { await aiFFExecTimed(ff, ['-hide_banner', '-nostdin', '-loglevel', 'info', '-i', inPath], Math.min(15000, Math.max(5000, left()))); } catch (e) {}
+    if (dead()) return { ok: false, reason: 'timeout' };
+    const probe = logs.join('\n');
+    duration = aiParseFFDuration(probe) || 0;
+    if (duration) duration = Math.min(duration, range.endSec + 0.5);
+    const vm = /Stream #\d+:\d+[^\n]*Video:\s*([a-z0-9_]+)/i.exec(probe);
+    if (vm) vCodec = vm[1].toLowerCase();
+    hasAudio = /Stream #\d+:\d+[^\n]*Audio:/i.test(probe);
+    // 1) H.264 → 무손실 스트림 컷 시도(0.2초 · 화질·오디오 그대로). 키프레임 경계에서 시작해 종료 시각(end)은 정확히 지킨다.
+    if (vCodec === 'h264' && left() > 3000) {
+      try {
+        await aiFFExecTimed(ff, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-i', inPath,
+          '-ss', range.startSec.toFixed(3), '-t', range.durationSec.toFixed(3),
+          '-c:v', 'copy', '-c:a', 'copy', '-movflags', '+faststart', outPath], Math.min(20000, Math.max(4000, left())));
+        if (dead()) return { ok: false, reason: 'timeout' };
+        const bytes = await readOut();
+        if (bytes && bytes.length > 1024 && bytes.length <= targetBytes) {
+          return { ok: true, bytes, codec: 'copy', hasAudio, vCodec, elapsedMs: Math.round(aiNowMs() - t0) };
+        }
+        logs.push('copy over/empty: ' + (bytes ? bytes.length : 0) + ' vs ' + targetBytes);
+      } catch (e) { logs.push('copy error: ' + ((e && e.message) || e)); }
+    }
+    // 2) 재인코딩 사다리 — scale · fps 12→10→8 · libx264 ultrafast crf 32→36→40 · aac 32k(24k) mono
+    for (let i = 0; i < AI_CLIP.reencode.length; i++) {
+      if (dead()) return { ok: false, reason: 'timeout' };
+      if (left() < 4000) break;
+      const at = AI_CLIP.reencode[i];
+      const args = ['-hide_banner', '-nostdin', '-loglevel', 'error',
+        '-ss', range.startSec.toFixed(3), '-i', inPath, '-t', range.durationSec.toFixed(3),
+        '-vf', "scale='min(" + at.width + ",iw)':-2,fps=" + at.fps,
+        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', String(at.crf), '-pix_fmt', 'yuv420p'];
+      if (hasAudio) args.push('-c:a', 'aac', '-b:a', at.audioBitrate, '-ac', '1');
+      else args.push('-an');
+      args.push('-movflags', '+faststart', outPath);
+      try {
+        await aiFFExecTimed(ff, args, Math.min(AI_CLIP.execTimeoutMs, Math.max(4000, left())));
+        if (dead()) return { ok: false, reason: 'timeout' };
+        const bytes = await readOut();
+        if (bytes && bytes.length > 512 && bytes.length <= targetBytes) {
+          return { ok: true, bytes, codec: 'libx264', params: at, hasAudio, vCodec, elapsedMs: Math.round(aiNowMs() - t0) };
+        }
+        logs.push('reencode[' + i + '] over/empty: ' + (bytes ? bytes.length : 0) + ' vs ' + targetBytes);
+      } catch (e) {
+        logs.push('reencode[' + i + '] error: ' + ((e && e.message) || e));
+        if (dead()) return { ok: false, reason: 'timeout' };
+      }
+    }
+    return { ok: false, reason: 'over-or-fail', vCodec, hasAudio, elapsedMs: Math.round(aiNowMs() - t0), logs: logs.slice(-8) };
+  } finally {
+    try { ff.off('log', onLog); } catch (e) {}
+    if (!dead()) {
+      try {
+        const items = await ff.listDir(outDir);
+        for (let i = 0; i < items.length; i++) if (!items[i].isDir) { try { await ff.deleteFile(outDir + '/' + items[i].name); } catch (e) {} }
+      } catch (e) {}
+      try { await ff.deleteDir(outDir); } catch (e) {}
+      if (mounted) { try { await ff.unmount(inDir); } catch (e) {} }
+      try { await ff.deleteDir(inDir); } catch (e) {}
+    }
+  }
+}
+async function aiBuildVideoClip(ch, targetBytes, budget) {
+  if (!ch || !ch.isVideo || !ch.file) return null;
+  const range = aiClipRangeFor(ch);
+  if (!range) return null;
+  const key = [targetBytes, range.startSec, range.endSec, ch.gen, ch.file.size, ch.file.name].join('|');
+  if (ch.videoClip && ch.videoClip._key === key) return ch.videoClip;
+  const t0 = aiNowMs();
+  try {
+    const ff = await aiGetFFmpeg();
+    if (!ff || ff._aiDead) return null;
+    const res = await aiFFQueue(() => aiFFClipJob(ff, ch.file, range, targetBytes, budget));
+    if (!res || !res.ok || !res.bytes) return null;
+    const clip = {
+      role: ch.role, angle: aiSafeAngle(ch.role, ch.angle),
+      dataBase64: aiU8ToBase64(res.bytes), mimeType: 'video/mp4',
+      startSec: range.startSec, endSec: range.endSec, durationSec: range.durationSec,
+      hasAudio: !!res.hasAudio, bytes: res.bytes.length, codec: res.codec || '',
+      anchorSec: range.anchorSec, anchorSource: range.anchorSource,
+      elapsedMs: Math.round(aiNowMs() - t0), _key: key
+    };
+    ch.videoClip = clip;
+    ch.videoMode = 'video-clip';
+    aiSetVideoClipBadge(ch, clip);
+    return clip;
+  } catch (e) {
+    if (e && e.code === 'ENGINE' && budget) budget.noEngine = true;
+    return null; // 조용히 프레임 폴백(에러 토스트 금지)
+  }
+}
+// 영상 채널들의 핵심 클립을 순서대로 생성 — 실패한 채널은 videoMode: 'frames-fallback'
+async function aiBuildVideoClips(liveChannels) {
+  const list = (liveChannels || []).filter(c => c && c.isVideo && c.file && c.duration > 0.3);
+  if (!list.length) return [];
+  const eligible = list.slice(0, AI_CLIP.maxClips);
+  const target = aiClipTargetBytesFor(list.length); // 전체 영상 채널 수 기준(2채널이면 각 1.25MB)
+  const budget = { t0: aiNowMs(), ms: AI_CLIP.totalBudgetMs, noEngine: false };
+  const clips = [];
+  for (let i = 0; i < eligible.length; i++) {
+    const ch = eligible[i];
+    const left = budget.ms - (aiNowMs() - budget.t0);
+    if (budget.noEngine || left < 5000) {
+      ch.videoClip = null; ch.videoMode = 'frames-fallback'; aiSetVideoClipBadge(ch, null);
+      continue;
+    }
+    const clip = await aiBuildVideoClip(ch, target, budget);
+    if (clip) clips.push(clip);
+    else { ch.videoClip = null; ch.videoMode = 'frames-fallback'; aiSetVideoClipBadge(ch, null); }
+  }
+  // 전체 base64 합계 3.8MB 상한 가드(초과분은 뒤에서부터 폐기 → 그 채널은 프레임 폴백)
+  let total = clips.reduce((s, c) => s + c.dataBase64.length, 0);
+  while (clips.length && total > AI_CLIP.totalBase64Cap) {
+    const gone = clips.pop();
+    total -= gone.dataBase64.length;
+    const c = eligible.find(x => x.videoClip === gone);
+    if (c) { c.videoClip = null; c.videoMode = 'frames-fallback'; aiSetVideoClipBadge(c, null); }
+  }
+  return clips;
+}
+// 클립이 있는 채널은 같은 채널 정지 장면을 핵심 2장만 보조로 남긴다(충격 직전 접근 장면 + 충격/앵커 장면)
+function aiPickClipSupportFrames(frames, anchor) {
+  const list = Array.isArray(frames) ? frames.slice() : [];
+  if (list.length <= 2) return list;
+  const tOf = f => (f && typeof f.t === 'number' && isFinite(f.t)) ? f.t : (parseFloat(String((f && f.timestamp) || '').split(':').pop()) || 0);
+  const dist = f => Math.abs(tOf(f) - anchor);
+  const first = list.slice().sort((x, y) => dist(x) - dist(y))[0];
+  const before = list.filter(f => f !== first && tOf(f) <= anchor - 0.8)
+    .sort((x, y) => Math.abs(tOf(x) - (anchor - 1.5)) - Math.abs(tOf(y) - (anchor - 1.5)))[0];
+  const second = before || list.filter(f => f !== first).sort((x, y) => dist(x) - dist(y))[0];
+  const out = [first, second].filter(Boolean);
+  return out.length === 2 ? out.sort((x, y) => tOf(x) - tOf(y)) : out;
 }
 const AI_IS_STATIC_HOST = location.protocol === 'file:' || /\.github\.io$/i.test(location.hostname);
 let aiTypeTouched = false;
@@ -3648,7 +3940,10 @@ function onAiMediaLoaded(ch, file, url) {
   ch.frames = [];
   ch.audioEvents = [];
   ch.motionSummary = null;
+  ch.videoClip = null;
+  ch.videoMode = '';
   aiSetAudioEventsBadge(ch, []);
+  aiSetVideoClipBadge(ch, null);
   ch.mode = ch.isVideo ? 'native' : 'photo';
   ch.file = file;
   ch.autoTried = false;
@@ -3868,6 +4163,9 @@ function onAiMediaCleared(ch) {
   ch.pending = null;
   ch.frames = [];
   ch.motionSummary = null;
+  ch.videoClip = null;
+  ch.videoMode = '';
+  aiSetVideoClipBadge(ch, null);
   ch.mode = ''; ch.file = null; ch.autoTried = false;
   if (ch.convertedUrl) { try { URL.revokeObjectURL(ch.convertedUrl); } catch (e) {} ch.convertedUrl = ''; }
   if (ch.videoEl && ch.onVidError) { try { ch.videoEl.removeEventListener('error', ch.onVidError); } catch (e) {} ch.onVidError = null; }
@@ -4758,6 +5056,7 @@ function removeExtraChannel(ch) {
   if (ch.convertedUrl) { try { URL.revokeObjectURL(ch.convertedUrl); } catch (e) {} ch.convertedUrl = ''; }
   if (ch.videoEl && ch.onVidError) { try { ch.videoEl.removeEventListener('error', ch.onVidError); } catch (e) {} ch.onVidError = null; }
   ch.fileName = ''; ch.url = ''; ch.isVideo = false; ch.frames = []; ch.mode = ''; ch.file = null; ch.autoTried = false;
+  ch.videoClip = null; ch.videoMode = '';
   AI_STATE.channels = AI_STATE.channels.filter(c => c !== ch);
   if (ch.rowEl && ch.rowEl.parentNode) ch.rowEl.parentNode.removeChild(ch.rowEl);
   refreshAiFrameCaps(null);
@@ -4820,6 +5119,18 @@ function aiPayloadToBody(cur, narrative, hints) {
     narrative: narrative,
     accidentTypeHint: hints.accidentTypeHint,
     placeHint: hints.placeHint,
+    // 🎬 핵심 5~6초 실영상 클립(연속 동영상 + 오디오) — 서버 videoClips[] → Gemini video/mp4 inline_data 직접 첨부
+    videoClips: cur.channels.reduce((acc, c) => {
+      if (c.videoClip && c.videoClip.dataBase64) {
+        acc.push({
+          role: c.role, angle: aiSafeAngle(c.role, c.angle),
+          dataBase64: c.videoClip.dataBase64, mimeType: 'video/mp4',
+          startSec: c.videoClip.startSec, endSec: c.videoClip.endSec, durationSec: c.videoClip.durationSec,
+          hasAudio: !!c.videoClip.hasAudio
+        });
+      }
+      return acc;
+    }, []),
     // 오디오 충격음 실측 구간(브라우저 Web Audio 파형 분석 · 기기 안) — 서버 channels[].audioEvents 정규화 스키마와 일치
     audioEvents: cur.channels.reduce((acc, c) => acc.concat((Array.isArray(c.audioEvents) ? c.audioEvents : []).slice(0, AI_AUDIO_EVENT_SCAN.maxEvents).map(e => ({
       role: c.role, angle: aiSafeAngle(c.role, c.angle),
@@ -4846,56 +5157,82 @@ function aiPayloadFrameCount(payload) {
 }
 
 async function aiBuildPayload(liveChannels, photos, narrative, hints) {
-  const clone = chs => chs.map(c => ({
-    id: c.id, role: c.role, angle: c.angle, primary: c.primary,
-    frames: c.frames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl })),
-    audioEvents: (Array.isArray(c.audioEvents) ? c.audioEvents : []).map(e => ({ startSec: e.startSec, endSec: e.endSec, peakSec: e.peakSec, peak: e.peak, ratio: e.ratio, clipped: !!e.clipped })),
-    motionSummary: (c.motionSummary && Array.isArray(c.motionSummary.segments) && c.motionSummary.segments.length)
-      ? { segments: c.motionSummary.segments.map(s => ({ startSec: s.startSec, endSec: s.endSec, label: s.label })), departureAfterStop: !!c.motionSummary.departureAfterStop, mostlyStationary: !!c.motionSummary.mostlyStationary }
-      : null
-  }));
+  // 0) 🎬 핵심 5~6초 영상 클립 생성 (ffmpeg.wasm 지연 로드 · 실패 시 조용히 프레임 폴백)
+  const clips = await aiBuildVideoClips(liveChannels);
+  const hasClip = c => !!(c.videoClip && c.videoClip.dataBase64);
+  const clone = chs => chs.map(c => {
+    const clip = hasClip(c) ? c.videoClip : null;
+    const srcFrames = c.frames.map(f => ({ timestamp: f.timestamp, dataUrl: f.dataUrl, t: f.t }));
+    return {
+      id: c.id, role: c.role, angle: c.angle, primary: c.primary,
+      // 클립이 있으면 같은 채널 정지 사진은 핵심 2장만 보조로 남긴다(용량·토큰 절약 → 모델이 연속 영상에 집중)
+      frames: clip ? aiPickClipSupportFrames(srcFrames, clip.anchorSec != null ? clip.anchorSec : (clip.startSec + clip.endSec) / 2) : srcFrames,
+      videoClip: clip ? { dataBase64: clip.dataBase64, startSec: clip.startSec, endSec: clip.endSec, durationSec: clip.durationSec, hasAudio: !!clip.hasAudio } : null,
+      audioEvents: (Array.isArray(c.audioEvents) ? c.audioEvents : []).map(e => ({ startSec: e.startSec, endSec: e.endSec, peakSec: e.peakSec, peak: e.peak, ratio: e.ratio, clipped: !!e.clipped })),
+      motionSummary: (c.motionSummary && Array.isArray(c.motionSummary.segments) && c.motionSummary.segments.length)
+        ? { segments: c.motionSummary.segments.map(s => ({ startSec: s.startSec, endSec: s.endSec, label: s.label })), departureAfterStop: !!c.motionSummary.departureAfterStop, mostlyStationary: !!c.motionSummary.mostlyStationary }
+        : null
+    };
+  });
   let cur = {
     channels: clone(liveChannels),
     photos: photos.map(p => ({ label: p.label, dataUrl: p.dataUrl, roleTag: p.roleTag || '미분류' }))
   };
   const sizeOf = c => JSON.stringify(aiPayloadToBody(c, narrative, hints)).length;
-  const mapFrames = async (arr, maxW, q) => Promise.all(arr.map(async f => ({ timestamp: f.timestamp, dataUrl: await aiReencode(f.dataUrl, maxW, q) })));
+  // 본문 한도: Vercel 4.5MB 한도 안 → 클립이 있으면 (전체 3.95MB − 클립 base64 길이)만큼만 정지 장면·사진에 배정
+  const clipChars = clips.reduce((s, cl) => s + (cl.dataBase64 ? cl.dataBase64.length : 0), 0);
+  const budget = clipChars > 0
+    ? Math.max(256 * 1024, Math.min(AI_PAYLOAD_BUDGET, AI_CLIP.bodyBudgetChars - clipChars))
+    : AI_PAYLOAD_BUDGET;
+  const mapFrames = async (arr, maxW, q) => Promise.all(arr.map(async f => ({ timestamp: f.timestamp, t: f.t, dataUrl: await aiReencode(f.dataUrl, maxW, q) })));
   const mapAll = async (c, maxW, q) => ({
     channels: await Promise.all(c.channels.map(async ch => ({ ...ch, frames: await mapFrames(ch.frames, maxW, q) }))),
     photos: await Promise.all(c.photos.map(async p => ({ label: p.label, dataUrl: await aiReencode(p.dataUrl, maxW, q), roleTag: p.roleTag || '미분류' })))
   });
-  if (sizeOf(cur) > AI_PAYLOAD_BUDGET) {
+  if (sizeOf(cur) > budget) {
     const steps = [[960, 0.58], [800, 0.5], [640, 0.45], [480, 0.4]];
     for (let i = 0; i < steps.length; i++) {
       cur = await mapAll(cur, steps[i][0], steps[i][1]);
-      if (sizeOf(cur) <= AI_PAYLOAD_BUDGET) break;
+      if (sizeOf(cur) <= budget) break;
     }
   }
   // 채널별 장면 수 예산(1개 10 · 2개 6 · 3개 4 · 4개 3 · 5개 2+α, 합계 ≤ 12장)을 먼저 적용해 예산을 보호
   const caps = aiFrameBudget();
   cur = {
     channels: cur.channels.map(c => {
-      const cap = caps[c.id] || AI_MAX_FRAMES;
+      const cap = Math.min(caps[c.id] || AI_MAX_FRAMES, c.videoClip ? 2 : AI_MAX_FRAMES);
       return c.frames.length > cap ? { ...c, frames: aiPickEven(c.frames, cap) } : c;
     }),
     photos: cur.photos.slice(0, 4)
   };
   const maxCap = Object.keys(caps).reduce((m, k) => Math.max(m, caps[k]), 0);
   let n = Math.max(3, maxCap);
-  while (sizeOf(cur) > AI_PAYLOAD_BUDGET && n >= 2) {
+  while (sizeOf(cur) > budget && n >= 2) {
     cur = {
       channels: cur.channels.map(c => c.frames.length > n ? { ...c, frames: aiPickEven(c.frames, Math.min(c.frames.length, n)) } : c),
       photos: cur.photos.slice(0, 4)
     };
     n -= 1;
   }
-  if (sizeOf(cur) > AI_PAYLOAD_BUDGET) {
+  if (sizeOf(cur) > budget) {
     cur = {
-      channels: cur.channels.map(c => ({ ...c, frames: aiPickEven(c.frames, 1) })),
+      channels: cur.channels.map(c => (c.videoClip ? c : { ...c, frames: aiPickEven(c.frames, 1) })),
       photos: cur.photos.slice(0, 1)
     };
   }
-  return aiPayloadToBody(cur, narrative, hints);
+  // 최종 안전 가드: 클립이 있는데도 본문이 4.0MB를 넘으면 클립을 뒤에서부터 버리고(그 채널은 보조 2장만 남김) 프레임 폴백으로 되돌린다
+  let body = aiPayloadToBody(cur, narrative, hints);
+  while (body.videoClips && body.videoClips.length && JSON.stringify(body).length > 4.0 * 1024 * 1024) {
+    const gone = body.videoClips.pop();
+    const gc = liveChannels.find(x => x.role === gone.role && aiSafeAngle(x.role, x.angle) === gone.angle);
+    if (gc) { gc.videoClip = null; gc.videoMode = 'frames-fallback'; aiSetVideoClipBadge(gc, null); }
+    cur = {
+      channels: cur.channels.map(ch => (ch.role === gone.role && aiSafeAngle(ch.role, ch.angle) === gone.angle) ? { ...ch, videoClip: null } : ch),
+      photos: cur.photos
+    };
+    body = aiPayloadToBody(cur, narrative, hints);
+  }
+  return body;
 }
 
 function aiSetStep(active, done, message, isError) {
@@ -5003,8 +5340,10 @@ async function runAiAnalysis() {
     const roleFrames = role => live.filter(c => c.role === role).reduce((s, c) => s + c.frames.length, 0);
     aiSetStep(1, true, '장면 확인 완료 · A ' + roleFrames('A') + '장 · B ' + roleFrames('B') + '장 · 목격·CCTV ' + roleFrames('W') + '장 · 사진 ' + photos.length + '장 · ' + aiChannelSummaryText());
     const hints = aiBuildHints();
+    if (live.some(c => c.isVideo && c.file && c.duration > 0.3)) aiSetStep(1, false, '핵심 5.5초 영상 클립 준비 중… (최초 1회 변환 엔진을 내려받습니다)');
     const payload = await aiBuildPayload(live, photos, narrative, hints);
-    aiSetStep(2, false, 'AI 판독 중… (전송 장면 ' + aiPayloadFrameCount(payload) + '장)');
+    const clipN = (payload.videoClips || []).length;
+    aiSetStep(2, false, 'AI 판독 중… (전송 장면 ' + aiPayloadFrameCount(payload) + '장' + (clipN ? ' · 핵심 영상 클립 ' + clipN + '개' : '') + ')');
 
     const data = await aiRequest(payload);
     const ownerRun = data.ownerBypass === true;
@@ -5059,12 +5398,32 @@ function aiEvidenceFromPayload(payload) {
   (payload.extraChannels || []).forEach(ch => {
     if (ch.frames && ch.frames.length) channels.push({ role: ch.role, angle: ch.angle, primary: false, frames: ch.frames, audioEvents: audioFor(ch.role, ch.angle) });
   });
+  const videoClips = (Array.isArray(payload.videoClips) ? payload.videoClips : []).map(c => {
+    const b64 = typeof c.dataBase64 === 'string' ? c.dataBase64 : '';
+    const pad = (b64.match(/=+$/) || [''])[0].length;
+    return {
+      role: c.role, angle: c.angle, startSec: c.startSec, endSec: c.endSec, durationSec: c.durationSec,
+      hasAudio: !!c.hasAudio, bytes: Math.max(0, Math.floor(b64.length * 3 / 4) - pad)
+    };
+  });
   return {
     channels: channels,
     audioEvents: allAudio,
     motionSummaries: Array.isArray(payload.motionSummaries) ? payload.motionSummaries : [],
-    photos: (payload.photos || []).map(p => ({ timestamp: p.label + (p.roleTag && p.roleTag !== '미분류' ? ' · ' + p.roleTag : ''), label: p.label, roleTag: p.roleTag || '미분류', dataUrl: p.dataUrl }))
+    photos: (payload.photos || []).map(p => ({ timestamp: p.label + (p.roleTag && p.roleTag !== '미분류' ? ' · ' + p.roleTag : ''), label: p.label, roleTag: p.roleTag || '미분류', dataUrl: p.dataUrl })),
+    videoClips: videoClips
   };
+}
+
+/* 🎬 핵심 영상 클립 전송 요약 — 「판독에 사용된 장면」 최상단 (연속 동영상 + 오디오) */
+function aiEvidenceClipHtml(evidence) {
+  const list = Array.isArray(evidence.videoClips) ? evidence.videoClips : [];
+  if (!list.length) return '';
+  const lines = list.map(c => {
+    const who = c.role === 'A' ? 'A차량' : (c.role === 'B' ? 'B차량' : '목격·CCTV');
+    return '<li>' + escHtml(who + ' · ' + (c.angle || '전방') + ' — ' + aiClipRangeText(c.startSec, c.endSec) + '초 (' + aiBytesText(c.bytes) + ' · ' + (c.hasAudio ? '오디오 포함' : '오디오 없음') + ')') + '</li>';
+  });
+  return '<div class="ai-video-clip-note" id="aiVideoClipNote"><b>🎬 핵심 영상 클립 전송(연속 동영상 · video/mp4)</b><ul>' + lines.join('') + '</ul></div>';
 }
 
 function aiEvidenceHtml(evidence) {
@@ -5078,6 +5437,7 @@ function aiEvidenceHtml(evidence) {
   if (evidence.photos && evidence.photos.length) rows.push({ label: '현장·파손 사진', frames: evidence.photos });
   if (!rows.length) return '';
   return '<section class="ai-sec ai-evidence-sec"><h3>🖼 판독에 사용된 장면</h3>' +
+    aiEvidenceClipHtml(evidence) +
     aiEvidenceAudioHtml(evidence) +
     aiEvidenceMotionHtml(evidence) +
     '<p class="ai-evidence-hint no-print">장면을 탭하면 크게 볼 수 있어요. 크게 본 화면에서 ← 이전 · 다음 → 으로 같은 채널의 다른 장면도 넘겨 볼 수 있습니다.</p>' +
@@ -5416,6 +5776,7 @@ function renderAiReport(r, meta, evidence) {
         '<div class="ai-ref">' + escHtml(genStr) + ' 생성 · ' + escHtml(meta.model || 'AI 모델') +
           ' · 장면 A ' + aN + ' / B ' + bN + (wN ? ' / 목격·CCTV ' + wN : '') + ' / 사진 ' + (frames.photos || 0) +
           (meta.channelSummary ? ' · 영상 채널 ' + escHtml(meta.channelSummary) : '') +
+          (meta.videoClipCount ? ' · 핵심 영상 클립 ' + meta.videoClipCount + '개(' + escHtml(aiBytesText(meta.videoClipBytes || 0)) + ')' : '') +
           (meta.fallbackUsed ? ' · 대체 모델 사용' : '') + '</div>' +
         '<div class="ai-badges">' +
           (abstain

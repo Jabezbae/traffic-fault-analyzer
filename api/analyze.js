@@ -20,6 +20,9 @@ const crypto = require('crypto');
  *     motionSummaries: [{ role, angle, segments: [{ startSec, endSec, label }], departureAfterStop, mostlyStationary }],
  *                                          // 구간별 주행 상태 실측(96×54 흑백 프레임 배경 변화량 기반 · 기기 안 · 채널당 최대 5구간 · label: 정차|저속 이동|주행|불명)
  *                                          // 최상위 motionSummaries · channels[].motionSummary · extraChannels[].motionSummary 허용
+ *     videoClips: [{ role, angle, dataBase64, mimeType: 'video/mp4', startSec, endSec, durationSec, hasAudio }],
+ *                                          // 🎬 핵심 5~6초 실영상 클립(실제 사고 전후 연속 동영상 + 오디오) — 최대 3개 · video/mp4만 허용 · base64 합계 ≤ 3.8MB · MP4 ftyp 매직 검증
+ *                                          // 유효 클립이 있으면 Gemini에 inlineData(mimeType: 'video/mp4')로 직접 첨부, 그 채널 정지 장면은 최대 2장 보조로 축소
  *     narrative: string,                   // 사고 경위 · 의뢰인 진술
  *     accidentTypeHint: string,            // 사용자가 고른 사고 유형 (참고용)
  *     placeHint: string                    // 사고 장소·도로 환경 메모 (참고용)
@@ -47,6 +50,10 @@ const MAX_PHOTOS = 4;
 const MAX_AUDIO_EVENTS = 5;          // 오디오 충격음 실측 구간 상한(전체 · 피크(배수) 큰 순 상위 5개)
 const AUDIO_EVENT_CLIP_LEVEL = 0.98; // 풀스케일 클리핑 판정(피크 진폭 0~1)
 const MAX_MOTION_SEGMENTS = 5;       // 구간별 주행 상태 실측 — 채널당 구간 상한
+const MAX_VIDEO_CLIPS = 3;           // 🎬 핵심 5~6초 실영상 클립 최대 3개(A·B·목격)
+const MAX_VIDEO_CLIP_TOTAL_BASE64 = 3.8 * 1024 * 1024; // 클립 base64 합계 상한(Vercel 4.5MB 요청 한도 안 · 4.0MB 본문 가드)
+const VIDEO_CLIP_MIMES = ['video/mp4']; // 화이트리스트 — 그 밖의 MIME은 안전 폐기
+const MAX_CLIP_FRAMES_WITH_CLIP = 2;  // 클립이 있는 채널의 보조 정지 장면 상한(토큰·용량 절약 · 모델이 연속 영상에 집중)
 const MOTION_LABELS = ['정차', '저속 이동', '주행', '불명']; // 허용 라벨 화이트리스트(그 밖의 문자열은 '불명'으로 치환 — 임의 문구 삽입 차단)
 const MODEL_TIMEOUT_MS = 48000;
 // 상위 모델 1차 호출이 혼잡으로 늘어질 때도 라이트 폴백이 Vercel 60초 안에 끝나도록 호출별 시간을 나눠 쓴다.
@@ -588,6 +595,56 @@ function parseImage(item, index, kind) {
   return { mime, data, timestamp };
 }
 
+/* ---- 🎬 핵심 5~6초 실영상 클립(video/mp4) 수신·검증 ----
+ *  · mimeType 화이트리스트: 'video/mp4'만 — 그 밖의 MIME·비-base64·MP4 매직(ftyp) 없음 → 그 항목만 폐기(invalid)
+ *  · 허용 role: A|B|W · angle은 cleanAngle 보정(W의 '페달'→'기타')
+ *  · 최대 MAX_VIDEO_CLIPS개 · 같은 role|angle 중복은 먼저 온 것만 유지
+ *  · dataBase64 합계 MAX_VIDEO_CLIP_TOTAL_BASE64(3.8MB) 초과분은 추가하지 않고 폐기(dropped)
+ *  반환: { clips: [{ role, angle, mimeType, dataBase64, startSec, endSec, durationSec, hasAudio }], invalid, dropped } */
+function parseVideoClips(list) {
+  const out = { clips: [], invalid: 0, dropped: 0 };
+  if (!Array.isArray(list) || !list.length) return out;
+  let totalChars = 0;
+  const seen = new Set();
+  list.slice(0, MAX_VIDEO_CLIPS + 4).forEach(item => {
+    if (out.clips.length >= MAX_VIDEO_CLIPS) { out.dropped++; return; }
+    if (!item || typeof item !== 'object' || Array.isArray(item)) { out.invalid++; return; }
+    const role = typeof item.role === 'string' ? item.role.trim().toUpperCase() : '';
+    if (role !== 'A' && role !== 'B' && role !== 'W') { out.invalid++; return; }
+    const mime = typeof item.mimeType === 'string' ? item.mimeType.trim().toLowerCase() : '';
+    if (VIDEO_CLIP_MIMES.indexOf(mime) < 0) { out.invalid++; return; }
+    const data = typeof item.dataBase64 === 'string' ? item.dataBase64.replace(/\s+/g, '') : '';
+    if (data.length < 512 || data.length > MAX_VIDEO_CLIP_TOTAL_BASE64) { out.invalid++; return; }
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data) || (data.length % 4) !== 0) { out.invalid++; return; }
+    // MP4 매직 확인 — 앞 48 base64 문자를 디코딩해 '{size}ftyp' 박스가 있는지 본다(다른 형식·위장 데이터 폐기)
+    let head = '';
+    try { head = Buffer.from(data.slice(0, 48), 'base64').toString('latin1'); } catch (e) { head = ''; }
+    const ftypAt = head.indexOf('ftyp');
+    if (ftypAt < 4 || ftypAt > 12) { out.invalid++; return; }
+    const ang = cleanAngle(role, item.angle, '기타');
+    const key = role + '|' + ang;
+    if (seen.has(key)) { out.dropped++; return; }
+    if (totalChars + data.length > MAX_VIDEO_CLIP_TOTAL_BASE64) { out.dropped++; return; }
+    let s = audioNum(item.startSec, 0, 3600);
+    if (s === null) s = 0;
+    let e = audioNum(item.endSec, 0, 3600);
+    if (e === null) e = Math.min(3600, s + 6);
+    if (e < s) { const t = s; s = e; e = t; }
+    e = Math.min(3600, Math.max(e, s + 0.1));
+    let d = audioNum(item.durationSec, 0, 60);
+    if (d === null || !(d > 0)) d = e - s;
+    d = Math.min(60, Math.max(0.1, d));
+    seen.add(key);
+    totalChars += data.length;
+    out.clips.push({
+      role: role, angle: ang, mimeType: 'video/mp4', dataBase64: data,
+      startSec: Math.round(s * 10) / 10, endSec: Math.round(e * 10) / 10, durationSec: Math.round(d * 100) / 100,
+      hasAudio: item.hasAudio === true
+    });
+  });
+  return out;
+}
+
 function isAllowedOrigin(req) {
   const origin = req.headers && req.headers.origin;
   if (!origin) return true; // 서버 간 호출·curl 테스트 허용
@@ -769,7 +826,8 @@ function trimChannelsToTotal(channels, maxTotal) {
   return channels;
 }
 
-function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint, audioEvents, motionSummaries }) {
+function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint, audioEvents, motionSummaries, videoClips }) {
+  const f1 = v => (Math.round((Number(v) || 0) * 10) / 10).toFixed(1);
   const photoLabels = photos.map(p => '[' + (p.roleTag || '미분류') + '] ' + p.timestamp).join(', ') || '(없음)';
   const audioLines = (audioEvents && audioEvents.length) ? [
     '',
@@ -785,6 +843,15 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint,
     '※ 위 구간은 사용자의 기기 브라우저가 영상 장면의 96×54 흑백 프레임 사이 배경 밝기 변화량(인접 샘플 간 평균 절대차, 약 0.5~0.9초 간격)을 직접 측정해 정차 / 저속 이동 / 주행으로 분류한 사실 데이터입니다(추정·각색 금지). 구간 경계 시각의 오차는 샘플링 간격만큼(±1초 내외) 있을 수 있고, 이 값으로 정확한 속도(km/h)는 산출할 수 없습니다. "정차 → 이동" 전이는 실측 배경 변화량에 근거한 물리적 상태 변화이며, 그 자체로 과실비율이나 법적 책임을 확정하지 않습니다.',
     ...(motionSummaries.some(m => m.departureAfterStop) ? ['※ 패턴: 정차(≥1.5초) 후 이동 전환(departureAfterStop: true)이 실측된 채널이 있습니다 — 충격음·화면 피크 시각 직전의 이 전이를 "정차 후 출발·진입" 상태로 반영하고, 한 줄 결론에서 두 차량의 핵심 법적 상태(예: 주정차 후 출발 vs 인접 직진 주행)를 구체적으로 명시하세요.'] : [])
   ] : [];
+  // 2026-12-30: 🎬 핵심 5~6초 실영상 클립(video/mp4 · 오디오 포함) — 있을 때만 섹션 삽입(없으면 기존 정지 프레임 전용 프롬프트 그대로)
+  const clipList = Array.isArray(videoClips) ? videoClips : [];
+  const clipLines = clipList.length ? [
+    '',
+    '[🎬 핵심 영상 클립 — 실제 연속 동영상(오디오 포함 · video/mp4)]',
+    ...clipList.map(c => '- ' + (ROLE_NAME[c.role] || c.role) + ' · ' + c.angle + ' 클립: ' + f1(c.startSec) + '~' + f1(c.endSec) + '초 (' + Number(c.durationSec).toFixed(1) + '초 · video/mp4 · ' + (c.hasAudio ? '오디오 포함' : '오디오 없음') + ' · 약 ' + Math.round(c.dataBase64.length * 3 / 4 / 1024) + 'KB)'),
+    '※ 아래 `video/mp4` 클립은 실제 사고 전후 5~6초의 연속 동영상(오디오 포함)이다. 정지 사진 추측이 아닌 실제 차량 속도 변화·일시정지 여부·도로 폭(대로 vs 소로)·진입 타이밍·충격음을 직접 보고 듣고 판독하라.',
+    ...(channels.some(ch => clipList.some(c => c.role === ch.role && c.angle === ch.angle) && ch.frames.length) ? ['※ 같은 채널의 정지 장면은 클립을 보조하는 핵심 장면 ' + MAX_CLIP_FRAMES_WITH_CLIP + '장 이하만 함께 첨부했다(타임스탬프 인용 보조용). 연속 동작·속도 변화·정차·소리 판단은 반드시 video/mp4 클립을 우선 기준으로 하라.'] : [])
+  ] : [];
   // 2026-12-30: ratio >= 5.0 또는 clipped === true 인 '강한 충격음'이 실측되면 규칙 34 상단에 강력한 우선 지시를 삽입한다
   // (경량 폴백 모델이 축한 충격음 근거를 무시하고 '식별 불가'로 포기하는 것을 막기 위함).
   const strongAudioEvents = (audioEvents || []).filter(e => e && ((Number(e.ratio) >= 5.0) || e.clipped === true));
@@ -793,15 +860,21 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint,
     ? '※【최우선 지시 — 강한 충격음 실측】 브라우저 실측 오디오에 평상시 대비 ' + (strongAudioMaxRatio > 0 ? strongAudioMaxRatio.toFixed(1) + '배' : '5배 이상') + '의 강한 충격음이 확인되었다. 충격음 전후 -3.5~+2.0초 프레임에 차량 통과·근접·미세 이동·정차 변화 중 하나라도 있으면 abstain: true(식별 불가)로 포기하는 것을 엄격히 금지한다. 정지 사진만으로 접촉 부위가 안 보일 수 있으므로, 반드시 타임라인(접근/통과 시각 → 충격음 시각 → 정차)과 함께 [A차량 구간별 주행 상태 실측]·전후방 프레임의 고정 배경 변화로 두 차량의 핵심 법적 상태(예: 정차 후 출발 vs 직진 주행)를 한 줄 결론에 구체적으로 명시하고 0:100 단정 없이 보수적으로 정리하라. '
     : '';
   const summary = channelSummaryText(channels);
-  const channelLines = channels.map(ch =>
-    '- ' + channelLabel(ch) + (ch.primary ? ' (주 영상)' : ' (추가 채널)') + ': ' + ch.frames.length + '장 (타임스탬프: ' +
-    (ch.frames.map(f => f.timestamp).join(', ') || '(없음)') + ')'
-  );
+  const clipFor = ch => (clipList.length ? clipList.find(c => c.role === ch.role && c.angle === ch.angle) : null);
+  const channelLines = channels.map(ch => {
+    const cl = clipFor(ch);
+    const cnt = cl
+      ? (ch.frames.length + '장 + video/mp4 클립(' + f1(cl.startSec) + '~' + f1(cl.endSec) + '초 · ' + (cl.hasAudio ? '오디오 포함' : '오디오 없음') + ')')
+      : (ch.frames.length + '장');
+    return '- ' + channelLabel(ch) + (ch.primary ? ' (주 영상)' : ' (추가 채널)') + ': ' + cnt + ' (타임스탬프: ' +
+      (ch.frames.map(f => f.timestamp).join(', ') || '(없음)') + ')';
+  });
   const orderLine = channels.map(ch => '[' + channelLabel(ch) + ']').join(' → ') + (photos.length ? ' → 현장·파손 사진' : '');
 
   return [
     '당신은 대한민국 교통사고감정사(교통사고 과실비율 판독 전문가)의 판독을 돕는 AI 분석관입니다.',
     '아래에 A차량(본인·기준 차량) 블랙박스 영상에서 시간순으로 추출한 장면 사진, B차량(상대) 영상 장면(있으면), 목격 차량·CCTV(제3자 시점) 영상 장면(있으면), 현장·파손 사진, 의뢰인 진술이 주어집니다. A 또는 B 한쪽 영상만 제공돼도 정상적으로 분석하며(양쪽 다 있으면 정밀도 상승), 당사자 영상 없이 목격 차량·CCTV 장면만 제공돼도 분석합니다. 3대 이상 연쇄 추돌(다중 추돌) 정황도 함께 판단합니다.',
+    ...(clipList.length ? ['🎬 이 요청에는 일부 채널의 실제 연속 동영상 클립(video/mp4 · 사고 전후 약 5~6초 · 오디오 포함)이 함께 첨부되어 있습니다. [🎬 핵심 영상 클립] 섹션에 나열된 클립이 해당 채널의 정지 장면보다 우선하는 판독 근거입니다 — 속도 변화·일시정지 여부·도로 폭(대로 vs 소로)·진입 타이밍·충격음은 클립을 직접 보고 듣고 판정하고, 정지 장면은 타임스탬프 인용 보조로만 사용하세요.'] : []),
     '각 자료에는 전방 외의 추가 각도 채널 영상이 함께 제공될 수 있습니다. A차량·B차량은 후방·좌측·우측·페달·기타, 목격 차량·CCTV는 후방·좌측·우측·기타까지이며 페달 채널은 A차량·B차량(당사자 차량 블랙박스)에만 존재합니다. 프레임 라벨([A차량 · 페달 프레임 1 · 00:07] 등)로 어느 차량의 어느 각도 채널인지 구분하세요.',
     '손해보험협회 「자동차사고 과실비율 인정기준」은 참고 출발점(보험업계 실무 관행)일 뿐 법령·판례가 아니므로, 대한민국 도로교통법·판례·구체적 사실관계를 우선해 과실비율 1차 분석서를 JSON으로 작성하세요.',
     '',
@@ -850,17 +923,28 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint,
     ...(channelLines.length ? channelLines : ['- 영상 채널 없음 (영상 프레임 미제공)']),
     ...audioLines,
     ...motionLines,
+    ...clipLines,
     '- 현장·파손 사진: ' + photos.length + '장 (' + photoLabels + ') — 대괄호 태그는 사용자가 붙인 사진 분류(미분류·A차·B차·C차·제3·보행자·현장)',
     '',
-    '아래 이미지 순서: ' + (orderLine || '현장·파손 사진만 제공') + '. 각 이미지 앞 문장으로 채널·순서를 구분합니다.'
+    ...(clipList.length
+      ? ['아래 첨부 순서: ' + clipList.map(c => '[' + (ROLE_NAME[c.role] || c.role) + ' · ' + c.angle + ' video/mp4 클립]').join(' → ') + ' → ' + (orderLine || '현장·파손 사진만 제공') + '. 각 첨부 앞 문장으로 채널·순서를 구분합니다.']
+      : ['아래 이미지 순서: ' + (orderLine || '현장·파손 사진만 제공') + '. 각 이미지 앞 문장으로 채널·순서를 구분합니다.'])
   ].join('\n');
 }
 
-function buildParts(prompt, channels, photos) {
+function buildParts(prompt, channels, photos, videoClips) {
   const parts = [{ text: prompt }];
+  const clips = Array.isArray(videoClips) ? videoClips : [];
+  // 🎬 핵심 5~6초 실영상 클립 → Gemini inline_data(video/mp4) 직접 첨부 (정지 프레임보다 먼저)
+  clips.forEach(cl => {
+    parts.push({ text: '[🎬 ' + (ROLE_NAME[cl.role] || cl.role) + ' · ' + cl.angle + ' 핵심 영상 클립 · ' + Number(cl.startSec).toFixed(1) + '~' + Number(cl.endSec).toFixed(1) + '초 · video/mp4' + (cl.hasAudio ? ' · 오디오 포함' : ' · 오디오 없음') + ']' });
+    parts.push({ inlineData: { mimeType: 'video/mp4', data: cl.dataBase64 } });
+  });
   channels.forEach(ch => {
+    const hasClip = clips.some(c => c.role === ch.role && c.angle === ch.angle);
+    const frames = hasClip ? ch.frames.slice(0, MAX_CLIP_FRAMES_WITH_CLIP) : ch.frames; // 클립 있는 채널은 보조 2장까지만
     const label = channelLabel(ch);
-    ch.frames.forEach((f, i) => {
+    frames.forEach((f, i) => {
       parts.push({ text: '[' + label + ' 프레임 ' + (i + 1) + ' · ' + f.timestamp + ']' });
       parts.push({ inlineData: { mimeType: f.mime, data: f.data } });
     });
@@ -1479,6 +1563,11 @@ module.exports = async function handler(req, res) {
   const bFrames = parseFrames(body.bFrames);
   const wFrames = parseFrames(body.wFrames);
   const photos = (Array.isArray(body.photos) ? body.photos : []).slice(0, MAX_PHOTOS).map((p, i) => parseImage(p, i, 'photo')).filter(Boolean);
+  // 🎬 핵심 5~6초 실영상 클립(연속 동영상 + 오디오) 수신·검증 — video/mp4 화이트리스트 · 3.8MB 상한 · 이상 데이터 안전 폐기
+  const clipParse = parseVideoClips(body.videoClips);
+  const videoClips = clipParse.clips;
+  const videoClipBase64Chars = videoClips.reduce((s, c) => s + c.dataBase64.length, 0);
+  const videoClipBinaryBytes = videoClips.reduce((s, c) => s + Math.max(0, Math.floor(c.dataBase64.length * 3 / 4) - ((c.dataBase64.match(/=+$/) || [''])[0].length)), 0);
 
   // 영상 채널 목록 = 주 채널(A·B·W) + 추가 각도 채널(extraChannels)
   const aAngle = cleanAngle('A', body.aAngle, '전방'), bAngle = cleanAngle('B', body.bAngle, '전방'), wAngle = cleanAngle('W', body.wAngle, '전방');
@@ -1509,6 +1598,13 @@ module.exports = async function handler(req, res) {
   channels.sort((x, y) => ROLE_ORDER[x.role] - ROLE_ORDER[y.role]);
   // 모든 영상 채널의 장면 합계 안전 상한(12장) — 초과 시 장면이 많은 채널부터 고르게 덜어낸다.
   trimChannelsToTotal(channels, MAX_TOTAL_VIDEO_FRAMES);
+  // 🎬 클립이 있는 채널은 보조 정지 장면을 최대 2장으로 축소(클립 없는 채널은 그대로 — 하위 호환)
+  if (videoClips.length) {
+    channels.forEach(ch => {
+      const hasClip = videoClips.some(c => c.role === ch.role && c.angle === ch.angle);
+      if (hasClip && ch.frames.length > MAX_CLIP_FRAMES_WITH_CLIP) ch.frames = pickEven(ch.frames, MAX_CLIP_FRAMES_WITH_CLIP);
+    });
+  }
 
   // ---- 오디오 충격음 실측 구간(브라우저 Web Audio 파형 분석) 수신·정규화 ----
   // 최상위 audioEvents · channels[].audioEvents (role·angle로 채널에 귀속) · extraChannels[].audioEvents · aAudioEvents/bAudioEvents/wAudioEvents
@@ -1561,7 +1657,7 @@ module.exports = async function handler(req, res) {
   motionSummaries.sort((x, y) => (ROLE_ORDER[x.role] - ROLE_ORDER[y.role]) || String(x.angle).localeCompare(String(y.angle)));
 
   const totalVideoFrames = channels.reduce((s, c) => s + c.frames.length, 0);
-  if (totalVideoFrames + photos.length === 0 && narrative.length < 10) {
+  if (totalVideoFrames + photos.length + videoClips.length === 0 && narrative.length < 10) {
     return json(res, 400, { ok: false, error: '분석할 블랙박스 장면·사진이 없고 진술도 짧습니다. 영상(목격 차량·CCTV 포함)을 올리거나 사고 경위를 10자 이상 적어 주세요.' });
   }
 
@@ -1642,8 +1738,8 @@ module.exports = async function handler(req, res) {
     };
   }
 
-  const prompt = buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint, audioEvents, motionSummaries });
-  const parts = buildParts(prompt, channels, photos);
+  const prompt = buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint, audioEvents, motionSummaries, videoClips });
+  const parts = buildParts(prompt, channels, photos, videoClips);
 
   // ---- Gemini 호출: 상위 모델(일시 장애 시 짧은 지연 후 1회 재시도) → 그래도 실패하면 Lite 폴백 → JSON 끊김 시 1회 재시도 ----
   const attempts = [];
@@ -1782,10 +1878,17 @@ module.exports = async function handler(req, res) {
         photos: photos.length
       },
       channelSummary: channelSummaryText(channels),
-      channels: channels.map(c => ({ role: c.role, angle: c.angle, primary: !!c.primary, frames: c.frames.length, audioEvents: (c.audioEvents || []).length, motionSummary: !!c.motionSummary })),
+      channels: channels.map(c => ({ role: c.role, angle: c.angle, primary: !!c.primary, frames: c.frames.length, audioEvents: (c.audioEvents || []).length, motionSummary: !!c.motionSummary, videoClip: videoClips.some(cl => cl.role === c.role && cl.angle === c.angle) })),
       audioEvents: audioEvents.length,
       motionSummaries: motionSummaries.length,
       videoChannels: channels.length,
+      // 🎬 핵심 영상 클립 전송 결과 — video-clip이면 Gemini에 video/mp4 inline_data가 직접 첨부됨
+      videoMode: videoClips.length ? 'video-clip' : 'frames-fallback',
+      videoClipCount: videoClips.length,
+      videoClipBytes: videoClipBinaryBytes,
+      videoClipBase64Chars: videoClipBase64Chars,
+      invalidVideoClips: clipParse.invalid,
+      droppedVideoClips: clipParse.dropped,
       singleChannelConditional: report.singleChannelConditional,
       droppedChannels: droppedChannels,
       invalidChannels: invalidChannels,
