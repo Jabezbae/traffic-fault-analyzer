@@ -5946,6 +5946,19 @@ function aiSceneFactsHtml(r) {
     '</div></details>';
 }
 
+/* 결과 머리말 메타 칩 — 2단계 판독 · 원본급 Files API/5.5초 클립 · 모델명 · (대표님 모드만) 유료 라우팅 상태 */
+function aiMetaChipsHtml(meta) {
+  const m = meta || {};
+  return (m.pipelineVersion === 'v2-2stage' ? '<span class="ai-pill info">🧩 2단계 구조화 판독</span>' : '') +
+    (m.filesApiUsed === true
+      ? '<span class="ai-pill ok">🎞 원본급 Files API</span>'
+      : (m.videoMode === 'video-clip' ? '<span class="ai-pill info">🎬 5.5초 클립</span>' : '<span class="ai-pill">🖼 정지 장면</span>')) +
+    (m.model ? '<span class="ai-pill">🤖 ' + escHtml(m.model) + '</span>' : '') +
+    (AI_STATE.ownerBypass ? (m.paidRoute === true
+      ? '<span class="ai-pill ok">유료 라우팅 · ' + escHtml(m.ownerModel || 'gemini-2.5-pro') + ' 활성</span>'
+      : '<span class="ai-pill warn">유료/상위 모델 라우팅 대기</span>') : '');
+}
+
 function renderAiReport(r, meta, evidence) {
   const host = el('aiReportHost');
   if (!host || !r) return;
@@ -6006,7 +6019,8 @@ function renderAiReport(r, meta, evidence) {
         '<div class="ai-badges">' +
           (abstain
             ? '<span class="ai-pill abstain">식별 불가 · 판독 보류</span>' +
-              (meta.channelSummary ? '<span class="ai-pill info">📹 ' + escHtml(meta.channelSummary) + '</span>' : '')
+              (meta.channelSummary ? '<span class="ai-pill info">📹 ' + escHtml(meta.channelSummary) + '</span>' : '') +
+              aiMetaChipsHtml(meta)
             : '<span class="ai-pill">참고용 AI 1차 분석</span>' +
               (meta.channelSummary ? '<span class="ai-pill info">📹 ' + escHtml(meta.channelSummary) + '</span>' : '') +
               (conditional ? '<span class="ai-pill warn">단일 채널 조건부 추정</span>' : '') +
@@ -6015,14 +6029,7 @@ function renderAiReport(r, meta, evidence) {
               (isMultiVehicle ? '<span class="ai-pill warn">다중 추돌(3대 이상)</span>' : '') +
               '<span class="ai-pill ' + confClass + '">신뢰도 ' + escHtml(r.confidence) + '</span>' +
               '<span class="ai-pill ' + contactClass + '">' + escHtml(r.contactStatus) + '</span>' +
-              (meta.pipelineVersion === 'v2-2stage' ? '<span class="ai-pill info">🧩 2단계 구조화 판독</span>' : '') +
-              (meta.filesApiUsed === true
-                ? '<span class="ai-pill ok">🎞 원본급 Files API</span>'
-                : (meta.videoMode === 'video-clip' ? '<span class="ai-pill info">🎬 5.5초 클립</span>' : '<span class="ai-pill">🖼 정지 장면</span>')) +
-              (meta.model ? '<span class="ai-pill">🤖 ' + escHtml(meta.model) + '</span>' : '') +
-              (AI_STATE.ownerBypass ? (meta.paidRoute === true
-                ? '<span class="ai-pill ok">유료 라우팅 · ' + escHtml(meta.ownerModel || 'gemini-2.5-pro') + ' 활성</span>'
-                : '<span class="ai-pill warn">유료/상위 모델 라우팅 대기</span>') : '') +
+              aiMetaChipsHtml(meta) +
               '<span class="ai-pill ' + sicClass + '">A·B 동일사고: ' + escHtml(sic.verdict) + '</span>') +
         '</div>' +
       '</div>' +

@@ -110,11 +110,12 @@ function ok(name, cond, detail) {
   ok('결과 메타 칩: 2단계 구조화 판독', html.indexOf("'<span class=\"ai-pill info\">🧩 2단계 구조화 판독</span>'") >= 0);
   ok('결과 메타 칩: 원본급 Files API', html.indexOf('🎞 원본급 Files API') >= 0);
   ok('결과 메타 칩: 5.5초 클립', html.indexOf('🎬 5.5초 클립') >= 0);
-  ok('결과 메타 칩: 모델명', html.indexOf("'<span class=\"ai-pill\">🤖 ' + escHtml(meta.model)") >= 0);
+  ok('결과 메타 칩: 모델명', html.indexOf("'<span class=\"ai-pill\">🤖 ' + escHtml(m.model)") >= 0);
   ok('대표님 전용 배지(유료/상위 모델 라우팅 대기)', html.indexOf('유료/상위 모델 라우팅 대기') >= 0);
-  ok('대표님 전용 배지(gemini-2.5-pro 활성 텍스트)', html.indexOf("' 활성</span>'") >= 0 && html.indexOf("meta.ownerModel || 'gemini-2.5-pro'") >= 0);
+  ok('대표님 전용 배지(gemini-2.5-pro 활성 텍스트)', html.indexOf("' 활성</span>'") >= 0 && html.indexOf("m.ownerModel || 'gemini-2.5-pro'") >= 0);
+  ok('메타 칩 헬퍼 추출', html.indexOf('function aiMetaChipsHtml(meta)') >= 0 && (html.match(/aiMetaChipsHtml\(meta\)/g) || []).length >= 2);
   ok('ownerOnly 배지 기본 숨김(hidden)', /id="aiOwnerRoute" hidden/.test(html) && /id="aiOwnerFileNote" hidden/.test(html));
-  ok('일반 방문자에게 노출되지 않게 ownerBypass 조건', html.indexOf('(AI_STATE.ownerBypass ? (meta.paidRoute === true') >= 0);
+  ok('일반 방문자에게 노출되지 않게 ownerBypass 조건', html.indexOf('(AI_STATE.ownerBypass ? (m.paidRoute === true') >= 0);
   ok('sceneFacts 표시 섹션', html.indexOf('function aiSceneFactsHtml(') >= 0 && html.indexOf('1단계 영상 사실 카드') >= 0);
   ok('표 교정 표시', html.indexOf('표 기준 교정 적용') >= 0);
   ok('원본급 업로드 함수', html.indexOf('async function aiUploadOriginalVideo(') >= 0 && html.indexOf("const AI_UPLOAD_API_URL = '/api/upload-video'") >= 0);
