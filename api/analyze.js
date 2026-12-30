@@ -63,13 +63,25 @@ const MODIFIER_IDS = [
   'b_early', 'b_no_blinker', 'b_sudden_lane', 'b_no_safe_gap', 'b_speed', 'b_sudden_stop', 'b_gross', 'b_bus_lane', 'b_no_triangle', 'b_blindspot_cutin',
   'night', 'school_zone', 'icy_road', 'non_contact'
 ];
-// 정지 프레임(약 3.3~4초 간격) 한계로 영상에서 단정할 수 없는 항목 — 모델이 checkedIds 에 넣어도 서버가 제거하고 확인 안내(reviewLabels)로 전환한다(가짜 자동 체크 금지).
-const MODIFIER_UNCONFIRMABLE_IDS = ['a_no_blinker', 'b_no_blinker', 'a_speed', 'b_speed'];
+// 정지 프레임(약 3.3~4초 간격) 한계·법적 평가·프레임 밖 확인 불가로 영상에서 단정할 수 없는 항목 — 모델이 checkedIds 에 넣어도 서버가 제거하고 확인 안내(reviewLabels)로 전환한다(가짜 자동 체크 금지).
+// 11종: 방향지시등 미점등·과속(기존 4) + 이유 없는 급제동(±20%)·삼각대 미설치·중과실(±20%)·야간·악천후 시야불량(추가 7).
+const MODIFIER_UNCONFIRMABLE_IDS = [
+  'a_no_blinker', 'b_no_blinker', 'a_speed', 'b_speed',
+  'a_sudden_stop', 'b_sudden_stop', 'a_no_triangle', 'b_no_triangle',
+  'a_gross', 'b_gross', 'night'
+];
 const MODIFIER_REVIEW_FOR = {
   a_no_blinker: '방향지시등 미점등(정지 프레임 한계)',
   b_no_blinker: '방향지시등 미점등(정지 프레임 한계)',
   a_speed: '정확한 속도(과속 여부)',
-  b_speed: '정확한 속도(과속 여부)'
+  b_speed: '정확한 속도(과속 여부)',
+  a_sudden_stop: '이유 없는 급제동 여부(법적 평가·정지 프레임 확인 불가)',
+  b_sudden_stop: '이유 없는 급제동 여부(법적 평가·정지 프레임 확인 불가)',
+  a_no_triangle: '삼각대·표지 미설치 여부(프레임 밖 확인 불가)',
+  b_no_triangle: '삼각대·표지 미설치 여부(프레임 밖 확인 불가)',
+  a_gross: '중과실 여부(저해상도 신호·중앙선 오판 위험)',
+  b_gross: '중과실 여부(저해상도 신호·중앙선 오판 위험)',
+  night: '야간·악천후 시야불량 여부(후방 그늘·차고 천장 오판 방지)'
 };
 const MODIFIER_REVIEW_MAX = 5;
 
@@ -493,7 +505,7 @@ const RESPONSE_SCHEMA = {
       properties: {
         checkedIds: {
           type: 'ARRAY',
-          description: '영상에서 객관적으로 직접 확인되어 2번 수정요소에 자동 체크할 항목 id만(아래 enum 화이트리스트). 예: 차량이 여러 차로선을 건너 진로변경하는 것이 프레임에서 뚜렷이 확인됨 → a_sudden_lane(또는 B차량이면 b_sudden_lane), 신호 무시·중앙선 침범이 뚜렷함 → a_gross/b_gross, 야간·악천후로 시야가 어두움이 확인됨 → night(환경 참고 배지 · 비율 무변경), 어린이보호구역 표지·노면표시가 보임 → school_zone(환경 참고 배지 · 비율 무변경), 인접 차로에서 해당 차량의 옆·뒤쪽 사각지대로 명확히 끼어들어 진입하는 정황이 뚜렷함 → a_blindspot_cutin/b_blindspot_cutin(불분명하면 넣지 말고 reviewLabels로 확인 요청). 방향지시등 미점등(정지 프레임 한계 — a_no_blinker·b_no_blinker)과 과속 20km/h↑(a_speed·b_speed)는 정지 프레임만으로 단정할 수 없으므로 절대 넣지 말 것. 확실히 보이는 항목이 없으면 빈 배열',
+          description: '영상에서 객관적으로 직접 확인되어 2번 수정요소에 자동 체크할 항목 id만(아래 enum 화이트리스트). 예: 차량이 여러 차로선을 건너 진로변경하는 것이 프레임에서 뚜렷이 확인됨 → a_sudden_lane(또는 B차량이면 b_sudden_lane), 인접 차로에서 해당 차량의 옆·뒤쪽 사각지대로 명확히 끼어들어 진입하는 정황이 뚜렷함 → a_blindspot_cutin/b_blindspot_cutin(불분명하면 넣지 말고 reviewLabels로 확인 요청), 어린이보호구역 표지·노면표시가 보임 → school_zone(환경 참고 배지 · 비율 무변경). 다음 11종(방향지시등 미점등 a_no_blinker·b_no_blinker, 과속 20km/h↑ a_speed·b_speed, 이유 없는 급제동 a_sudden_stop·b_sudden_stop, 삼각대·표지 미설치 a_no_triangle·b_no_triangle, 중과실 a_gross·b_gross, 야간·악천후 시야불량 night)은 정지 프레임만으로 단정할 수 없으므로 절대 checkedIds에 넣지 말고 확인 필요 시 reviewLabels로만 전달할 것. 확실히 보이는 항목이 없으면 빈 배열',
           items: { type: 'STRING', enum: MODIFIER_IDS }
         },
         reviewLabels: {
@@ -667,7 +679,7 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint 
     '30. 식별 불가 · 판독 보류(abstain) 최우선 판정 — 추측 판독 금지: 다음 중 하나라도 해당하면 사고 경위·유형·과실비율을 추측해서 쓰지 말고 즉시 abstain=true, faultRatioWithheld=true, faultA=null, faultB=null, ratioA=null, ratioB=null, confidence="낮음"으로 응답하고 abstainReason에 간결한 사유(예: "블랙박스 액정 재촬영본 · 야간 저조도로 핵심 객체 식별 불가")를 적으세요. ① 블랙박스 액정 모니터를 휴대폰으로 다시 찍은 재촬영본(비원본 촬영본 — LCD 테두리·베젤, 일시정지 "||" 아이콘, 손가락·케이스 반사, 화면 기울어짐, 모아레·주사선)이고 그 화면만으로 차량·차선·신호·충돌 지점의 식별이 어렵거나, ② 야간·저조도·빛 번짐·역광·악천후로 차량·보행자·차선·신호·충돌 지점 중 핵심 객체의 식별이 어려우거나, ③ 해상도·흔들림·키프레임 간격 때문에 차대차·차대 보행자 같은 사고 유형이나 충돌 주체를 신뢰성 있게 확정할 수 없거나, ④ 객체·사고 유형 확신이 낮거나(confidence "낮음") 야간 재촬영본 화질 한계로 핵심 쟁점이 불분명한 경우입니다. · abstain=true일 때는 summary를 "식별 불가 (판독 보류) — <한 줄 사유>" 형태로만 쓰고, 추측성 사고 경위·가설·대안 시나리오·예상 사고 유형·가짜 타임라인·법령 추정·과실 가감산을 지어내지 마세요. timeline은 빈 배열, keyEvidence는 빈 배열, legalBasis·faultBasis는 빈 배열·빈 문자열, accidentType은 "식별 불가 (판독 보류)"로 두고, requiredMaterials에 추가 확보 필요 자료(원본 MP4/AVI 파일, 원본 연속 프레임, 사고 지점 CCTV, 양측 진술 등)를 2~4개 적으세요. 쓸데없는 추측으로 "그럴듯한 판독"을 만들지 말고 식별이 안 되면 식별 불가라고 끝내세요. · (가) 보행자·횡단보도 오인 금지: 야간·저조도·휴대폰 액정 재촬영본·저해상도 정지 사진에서 차량 전조등 불빛, 횡단보도 노면표시(흰 줄무늬), 가로등·간판 반사, 그림자·빛 번짐을 보행자로 단정하지 마세요. 사람의 형체(머리·몸통·다리·걸음 동작)가 여러 프레임에서 연속으로 확인되고 보행자와 차량의 충돌·접촉·급제동 회피가 분명할 때만 차대 보행자 사고로 판단하고, 아니면 차대차 사고로 보거나 식별 불가로 보류하세요. · (나) 회전교차로(라운드어바웃) 판별: 원형 교통섬(중앙섬), 양보선(역삼각형·점선), 진출입부, 회전 방향이 보이면 회전교차로 사고로 판단하고 도로교통법 제25조의2(회전교차로 통행방법)를 적용하세요 — 이미 회전교차로 안에서 회전 중인 차량(선진입 차량)이 우선이며, 후진입 차량은 교차로 직전 일시정지·양보 의무가 있습니다. 회전교차로로 보이면 "차대 보행자·횡단보도 부근"으로 오인하지 말고 차대차 사고로 검토하세요. · (다) 차대 보행자 사고로 확정된 경우에만 도로교통법 제27조 제1항(보행자의 보호)과 교통사고처리 특례법 제3조 제2항 제6호(횡단보도 보행자 보호의무 위반 — 12대 중과실 여부)를 검토하고, 차대차 문맥에는 보행자 용어(제27조·횡단보도 보호, "안전거리 확보" 같은 차대차 용어를 보행자에게 혼용하는 것 포함)를 섞지 마세요. · (라) 판단이 확실해 abstain=false이면 faultA·faultB(합 100)와 같은 값의 ratioA·ratioB를 숫자로, faultRatioWithheld=false로 반환하세요. · (마) 단일 채널(A차량 1개 채널만 업로드 · B차량 영상 없음 · A차량 후방 등 추가 채널 없음) 조건부 참고 추정: 화질이 정상이면 abstain하지 말고 영상에서 확인 가능한 사실관계·적용 법령·쟁점은 작성하되, B차량의 주행 상황·경로·속도·사각지대를 완벽하게 예측할 수 없으므로 과실비율을 확정·단정하지 마세요("B차량의 일방 과실로 판단됨", "90:10 확정" 같은 어투 금지). summary·faultBasis·faultA·faultB의 어투는 "~일 가능성이 높으나 B차량 및 반대 방향 영상 확인 시 변동 가능" 형태로 제한하고, summary와 unverifiedPoints에 "단일 채널(전/후방 미구비) 조건부 참고 추정 — B차량 주행 경로·속도·사각지대 미확인으로 확정 불가" 문구를 반드시 넣으세요. A차량 영상이 전방 1개뿐이며 후방 채널과 B차량 영상이 모두 없을 때 적용합니다.',
     '31. 전문 법률·감정 표준 문체 · 도표 번호·차종·연식 환각 차단: ① 모든 서술은 한국 교통사고 감정·손해사정 의견서의 개조식 법률·전문 문체로 쓰고, 구어체·블로그체(예: "뒤로 빼다가", "박았다", "역돌", "급정거" 남발, "확 꺾었다", "쾅" 등)를 금지하세요. 표준 용어는 도로교통법 공식 용어와 일상 표준 표현(후진, 추돌, 급제동, 진로변경, 안전거리, 횡단보도, 전조등·미등, 방향지시등, 인명보호 장구(안전모), 시야 가림)만 쓰세요. ② 보고서 섹션 제목은 다음 표준 머리말로 고정하세요: "사실관계(영상 확인 가능)" · "판독 한계(미확인 사항)" · "적용 법령 및 12대 중과실(교특법 제3조 제2항) 검토" · "과실 가감산 요소(현저한·중대한 과실)" · "예상 기본·수정 과실비율(또는 미산정)" · "추가 확보 필요 자료". 각 내용을 해당 필드에 배분하세요: 사실관계(영상 확인 가능)=timeline·keyEvidence, 판독 한계(미확인 사항)=unverifiedPoints·opticalLimitations, 적용 법령 및 12대 중과실(교특법 제3조 제2항) 검토=legalBasis·majorityFaultCheck, 과실 가감산 요소(현저한·중대한 과실)=faultBasis, 예상 기본·수정 과실비율(또는 미산정)=summary·faultA·faultB(abstain=true이면 "미산정"), 추가 확보 필요 자료=requiredMaterials·expertChecklist·evidencePreservation. ③ 도표 번호·차종·연식 환각 절대 금지: 손해보험협회 「자동차사고 과실비율 인정기준」 도표 번호, 차종(모델명), 연식·번호판은 영상·진술에서 확실히 확인된 경우에만 적고, 확실한 근거가 없으면 번호·차종을 지어내지 말고 "적용 도표 확인 필요", 차종은 "차종 미확인"으로 표기하세요. 모르는 도표 번호·개별 판례 번호·차종·연식을 절대 지어내지 마세요. ④ 단일 채널 조건부 추정 문구: A차량 단일 채널(전/후방 미구비, B차량 영상 없음)이면 결론·과실비율 서술에 "단일 채널(전/후방 미구비) 조건부 참고 추정 — B차량 주행 경로·속도·사각지대 미확인으로 확정 불가"를 명시하고, "~일 가능성이 높으나 B차량 및 반대 방향 영상 확인 시 변동 가능"의 제한적 어투만 사용하세요. ⑤ 과실 산정 서술 순서(결과 먼저·계산 나중 금지): faultBasis는 반드시 ① 기본 과실(적용 사고유형·협회 참고 기준의 기본 비율) → ② 가·감산 수정 요소(연속 차로변경·방향지시등 미점등·정체 구간·현저한·중대한 과실 등 가산·감산 사유와 그 범위) → ③ 최종 추정 과실비율 순서로만 서술하세요. "최종 비율 산정 후 가감 요소를 별도 적용"·"기본 비율을 확정한 뒤 추가로 가감"처럼 최종 비율을 먼저 내세우고 가감 요소를 나중에 별도 적용하는 표현은 금지합니다. 게이지의 faultA·faultB는 ②의 가·감산 수정 요소를 이미 반영한 최종 추정 비율이며, ③의 숫자는 faultA·faultB와 정확히 일치해야 합니다.',
     '32. 진로변경 사고 정밀 체크(연속·다중 차로변경 · 방향지시등): 진로변경(차로 변경·끼어들기·합류) 정황이 있는 사고는 기준 차로·방향·차로 수를 먼저 확정한 뒤 다음 두 가지를 반드시 점검해 해당 필드에 기재하세요. (가) 연속(다중) 차로변경 여부: 전·후방 프레임에서 해당 차량이 진입을 시작한 출발 차로와 최종적으로 위치한 충돌 차로를 차로선(점선·실선) 개수로 추적해, 2개 차로 이상을 연속으로 변경(예: 3차로 → 1차로)한 경우 단순 진로변경 1회로 뭉뚱그리지 말고 "연속 차로변경(2개 차로 이상)"으로 명시하세요. 이때 ① 진로변경 1회당 안전확인 의무(도로교통법 제19조 제3항) 위반이 반복·가중되고, ② 통상 기본 과실(단순 진로변경 1회) 대비 수정 요소(현저한 과실 가산 검토)에 포함해 faultBasis와 summary에 적으세요. 차로 번호는 영상에서 확인 가능한 차로선·차로 표시로만 판독하고, 차로 수가 불분명하면 추정하지 말고 unverifiedPoints에 "차로 수 판독 불확실"로 적으세요. (나) 방향지시등 점등 여부(도로교통법 제38조 제1항 — 차의 신호): 진로변경 직전 프레임에서 해당 차량의 방향지시등을 "점등" / "미점등" / "미확인" 세 상태 중 하나로 반드시 기재하세요. 이 앱은 20초를 여러 장의 정지 프레임(약 3.3~4초 간격)으로 샘플링하므로 점멸(초당 1~2회)이 프레임 사이에 켜졌다 꺼진 경우 이를 놓칠 수 있습니다. 정지 프레임에 방향지시등 불빛이 보이지 않으면 "미점등"으로 단정하지 말고 "정지 프레임 샘플링 간격상 점멸 여부 미확인 — 원본 연속 프레임 확인 필요"라고 적으세요. 의뢰인 진술에만 미점등 주장이 있고 프레임에서 확인되지 않으면 "진술상 미점등 주장(정지 프레임 한계로 영상 확인 필요)" 형태로 구분하세요. 미점등이 연속 프레임·명확한 프레임에서 확인된 경우에만 도로교통법 제38조 제1항 위반(신호불이행)을 현저한 과실 가산 요소로 faultBasis의 수정 요소에 반영하세요. 이 점검 결과는 keyEvidence·faultBasis·legalBasis(제38조 제1항 — 차의 신호, 방향지시등)·unverifiedPoints에 배분해 기재하고, 진로변경 사고가 아니면 방향지시등 항목을 지어내지 마세요. 이때 연속 차로변경·방향지시등 미점등은 반드시 ① 기본 과실 → ② 가·감산 수정 요소(연속 차로변경·방향지시등 미점등·정체 구간·현저한·중대한 과실, 가산·감산 사유) → ③ 최종 추정 과실비율 순서로 faultBasis에 서술하고, 최종 비율을 먼저 제시한 뒤 가감 요소를 나중에 별도로 적용하는 표현은 쓰지 마세요(③의 최종 추정 과실비율은 faultA·faultB 게이지 숫자와 같아야 함).',
-    '33. 2번 수정요소 자동 체크 연동(detectedModifiers): 앱의 "2. 사고 유형 · 가감(수정)요소" 칩과 연동할 detectedModifiers를 작성하세요. ① checkedIds — 영상에서 객관적으로 직접 확인된(프레임에 뚜렷이 보이는) 수정요소 id만 아래 화이트리스트에서 고르세요. · A차량(본인·기준): a_early(A 명백한 선진입 — A -10%) · a_no_blinker(A 방향지시등 미점등 — A +10%) · a_sudden_lane(A 급진로변경/급진입 — A +10%) · a_no_safe_gap(A 초근거리 끼어들기·안전거리 미확보 — A +10%) · a_speed(A 과속 20km/h↑ — A +10%) · a_sudden_stop(A 이유 없는 급제동 — A +20%) · a_gross(A 중과실: 신호·중앙선 등 — A +20%) · a_bus_lane(A 전용차로 위반 — A +10%) · a_no_triangle(A 삼각대·표지 미설치 — A +10%) · a_blindspot_cutin(A 사각지대 끼어들기 — A +10%) · B차량(상대): b_early · b_no_blinker · b_sudden_lane · b_no_safe_gap · b_speed · b_sudden_stop · b_gross · b_bus_lane · b_no_triangle(뜻은 A와 동일, B 차량에 적용) · b_blindspot_cutin(B 사각지대 끼어들기 — B +10%) · 공통·도로 환경(4종 모두 「환경 참고 배지」 · 비율 무변경 — A차량·B차량 어느 한쪽에도 일방 가산하지 않으며, 서행·전방주시 위반 측을 별도 검토): night(야간·악천후 시야불량) · school_zone(어린이·노인보호구역) · icy_road(눈길·빙판 노면 서행 의무) · non_contact(비접촉 사고 — 인과관계·회피 가능성 검토 필요). ② 영상으로 단정할 수 없는 항목은 절대 checkedIds에 넣지 마세요 — 사각지대 끼어들기(a_blindspot_cutin·b_blindspot_cutin)는 사각지대 진입 자체를 단일 채널·정지 프레임만으로 단정할 수 없으므로, 인접 차로에서 해당 차량의 옆·뒤쪽(사각지대)으로 명확히 끼어들어 진입하는 정황이 프레임에서 뚜렷이 확인될 때만 checkedIds에 넣고, 불분명하면 넣지 말고 reviewLabels에 \"사각지대 끼어들기 여부(인접 차로 진입 확인)\"로 적으세요(법적 근거: 도로교통법 제19조 제3항(진로변경 금지)·제23조(끼어들기 금지)). 방향지시등 미점등(a_no_blinker·b_no_blinker)은 정지 프레임 샘플링 간격(약 3.3~4초)상 점멸(초당 1~2회)을 놓칠 수 있어(규칙 32) 점등이 안 보인다는 이유만으로 미점등으로 단정하지 말고, 과속 20km/h↑(a_speed·b_speed)는 속도 보정 근거가 없는 한 넣지 마세요. 음주·무면허·삼각대 설치 시점처럼 영상만으로 확인되지 않는 항목도 checkedIds에 넣지 마세요. 이런 항목은 reviewLabels에 사용자가 직접 확인·보정할 안내 문자열(예: "방향지시등 미점등(정지 프레임 한계)", "정확한 속도(과속 여부)", "음주·무면허 여부", "삼각대·표지 설치 확인")로 적으세요(최대 5개). ③ checkedIds에는 프레임에서 확실히 보이는 것만 넣고, 조금이라도 불확실하면 넣지 말고 reviewLabels·unverifiedPoints에 남기세요. 확실한 항목이 없으면 checkedIds는 빈 배열로 두세요. ④ abstain=true이면 checkedIds=[], reviewLabels=[]로 두세요. ⑤ checkedIds와 faultBasis의 가·감산 수정 요소 서술은 서로 어긋나면 안 됩니다(영상에서 확인된 가감 사유는 checkedIds와 faultBasis에 일관되게 반영).',
+    '33. 2번 수정요소 자동 체크 연동(detectedModifiers): 앱의 "2. 사고 유형 · 가감(수정)요소" 칩과 연동할 detectedModifiers를 작성하세요. ① checkedIds — 영상에서 객관적으로 직접 확인된(프레임에 뚜렷이 보이는) 수정요소 id만 아래 화이트리스트에서 고르세요. · A차량(본인·기준): a_early(A 명백한 선진입 — A -10%) · a_no_blinker(A 방향지시등 미점등 — A +10%) · a_sudden_lane(A 급진로변경/급진입 — A +10%) · a_no_safe_gap(A 초근거리 끼어들기·안전거리 미확보 — A +10%) · a_speed(A 과속 20km/h↑ — A +10%) · a_sudden_stop(A 이유 없는 급제동 — A +20%) · a_gross(A 중과실: 신호·중앙선 등 — A +20%) · a_bus_lane(A 전용차로 위반 — A +10%) · a_no_triangle(A 삼각대·표지 미설치 — A +10%) · a_blindspot_cutin(A 사각지대 끼어들기 — A +10%) · B차량(상대): b_early · b_no_blinker · b_sudden_lane · b_no_safe_gap · b_speed · b_sudden_stop · b_gross · b_bus_lane · b_no_triangle(뜻은 A와 동일, B 차량에 적용) · b_blindspot_cutin(B 사각지대 끼어들기 — B +10%) · 공통·도로 환경(4종 모두 「환경 참고 배지」 · 비율 무변경 — A차량·B차량 어느 한쪽에도 일방 가산하지 않으며, 서행·전방주시 위반 측을 별도 검토): night(야간·악천후 시야불량) · school_zone(어린이·노인보호구역) · icy_road(눈길·빙판 노면 서행 의무) · non_contact(비접촉 사고 — 인과관계·회피 가능성 검토 필요). ② 영상으로 단정할 수 없는 항목은 절대 checkedIds에 넣지 마세요 — 사각지대 끼어들기(a_blindspot_cutin·b_blindspot_cutin)는 사각지대 진입 자체를 단일 채널·정지 프레임만으로 단정할 수 없으므로, 인접 차로에서 해당 차량의 옆·뒤쪽(사각지대)으로 명확히 끼어들어 진입하는 정황이 프레임에서 뚜렷이 확인될 때만 checkedIds에 넣고, 불분명하면 넣지 말고 reviewLabels에 \"사각지대 끼어들기 여부(인접 차로 진입 확인)\"로 적으세요(법적 근거: 도로교통법 제19조 제3항(진로변경 금지)·제23조(끼어들기 금지)). 방향지시등 미점등(a_no_blinker·b_no_blinker)은 정지 프레임 샘플링 간격(약 3.3~4초)상 점멸(초당 1~2회)을 놓칠 수 있어(규칙 32) 점등이 안 보인다는 이유만으로 미점등으로 단정하지 말고, 과속 20km/h↑(a_speed·b_speed)는 속도 보정 근거가 없는 한 넣지 마세요. 이유 없는 급제동(a_sudden_stop·b_sudden_stop — 법적 평가·정지 프레임 불가), 삼각대·표지 미설치(a_no_triangle·b_no_triangle — 프레임 밖 확인 불가), 중과실(a_gross·b_gross — 저해상도 신호·중앙선 오판 위험), 야간·악천후 시야불량(night — 후방 그늘·차고 천장 오판 방지)도 영상만으로 단정할 수 없습니다. 위 11종(방향지시등 미점등·과속·이유 없는 급제동·삼각대 미설치·중과실·야간·악천후 시야불량)은 절대 checkedIds에 넣지 말고 확인 필요 시 reviewLabels로만 전달하세요. 음주·무면허·삼각대 설치 시점처럼 영상만으로 확인되지 않는 항목도 checkedIds에 넣지 마세요. 이런 항목은 reviewLabels에 사용자가 직접 확인·보정할 안내 문자열(예: "방향지시등 미점등(정지 프레임 한계)", "정확한 속도(과속 여부)", "음주·무면허 여부", "삼각대·표지 설치 확인")로 적으세요(최대 5개). ③ checkedIds에는 프레임에서 확실히 보이는 것만 넣고, 조금이라도 불확실하면 넣지 말고 reviewLabels·unverifiedPoints에 남기세요. 확실한 항목이 없으면 checkedIds는 빈 배열로 두세요. ④ abstain=true이면 checkedIds=[], reviewLabels=[]로 두세요. ⑤ checkedIds와 faultBasis의 가·감산 수정 요소 서술은 서로 어긋나면 안 됩니다(영상에서 확인된 가감 사유는 checkedIds와 faultBasis에 일관되게 반영).',
     '',
     '[사건 정보]',
     '- 의뢰인 진술: ' + (narrative || '(미입력)'),
@@ -840,6 +852,10 @@ function normalizeReport(raw, ctx) {
     b = Math.max(0, Math.min(100, b));
     if (a + b !== 100) { b = 100 - a; } // A 기준으로 합 100에 맞춤
   }
+  // ---- 극단 단정(0:100 / 100:0) 안전 가드 ----
+  // abstain이 아니더라도 한쪽이 0%면 정지 장면만으로 확정할 수 없으므로 경고 플래그만 부여한다.
+  // (기존 faultA/faultB 수치는 임의 변조하지 않는다.)
+  const extremeRatioCaution = abstain !== true && (a === 0 || b === 0);
 
   const sic = (raw.sameIncidentCheck && typeof raw.sameIncidentCheck === 'object') ? raw.sameIncidentCheck : {};
   const verdictRaw = cleanText(sic.verdict || raw.sameIncidentCheck || '', 40);
@@ -1070,6 +1086,7 @@ function normalizeReport(raw, ctx) {
     faultRatioWithheld: abstain === true,
     ratioA: abstain ? null : a,
     ratioB: abstain ? null : b,
+    extremeRatioCaution,
     abstainReason,
     requiredMaterials,
     singleChannelConditional,
