@@ -4188,7 +4188,7 @@ function aiImpactPickFocus(motion, localDiff, times, start, end) {
 
 function aiImpactBadgeText(focusTime, kind) {
   if (focusTime == null) return '균등 샘플링';
-  if (kind === 'audio') return '🔊 충격음 감지: ' + aiFmtTs(focusTime) + ' 부근 집중 추출';
+  if (kind === 'audio') return '🔊 충격음 감지: ' + aiFmtTs(focusTime) + ' 부근 · 접근~충격 집중 추출';
   if (kind === 'proximity' || kind === 'stop') return '📍 ' + (kind === 'stop' ? '정차 시점' : '근접 구간') + ' 집중: ' + aiFmtTs(focusTime) + ' 부근 집중 추출';
   return '🎯 화면 급변 감지: ' + aiFmtTs(focusTime) + ' 부근 집중 추출';
 }
@@ -4303,6 +4303,69 @@ function aiImpactTimestamps(peakT, start, end, count) {
   return out;
 }
 
+/* ---- ①-3 충격음 앵커(첫 유의미 충격음) 기준 접근~충격 집중 타임스탬프 (2026-12-30) ----
+ * 기존에는 '가장 큰 단일 피크'(예: 2차 충격 11.6초)를 중심으로 ±1초만 촘촘히 뽑아
+ * 1차 충격 직전의 접근·통과·사각지대 진입 구간(예: 7~9.5초)이 통째로 누락됐다.
+ * 이제 audioEvents 가 있으면 '첫 유의미한 충격음(ratio >= 5.0 또는 peak >= 0.3)'의 시작 시각을 1차 앵커로 삼는다.
+ * 6장 = 초기 기준(t0) + [anchor-3.5, anchor-2.0, anchor-1.0] + [anchor(1차 충격), anchor+1.5(2차 충격/정차)].
+ * 10~12장 = 핵심 6장 + [anchor+0.6, anchor-1.5, anchor+3.0, anchor-4.5, anchor-2.7, anchor+2.2] 를 우선순위대로 더 촘촘히 채운다.
+ * (32094 · 첫 충격 10.06초 → 6장: 0.0 · 6.6 · 8.1 · 9.1 · 10.1 · 11.6초) */
+const AI_IMPACT_ANCHOR = {
+  strongRatio: 5.0,
+  strongPeak: 0.3,
+  minGapSec: 0.3,
+  // 우선순위 순(장수가 적으면 앞에서부터): 0=1차 충격 · -1.0=직전 통과/사각지대 진입 · +1.5=2차 충격/정차 · -2.0=접근 · -3.5=접근 초기 · base=초기/정차 기준
+  slots: [
+    { off: 0 }, { off: -1.0 }, { off: 1.5 }, { off: -2.0 }, { off: -3.5 }, { base: true },
+    { off: 0.6 }, { off: -1.5 }, { off: 3.0 }, { off: -4.5 }, { off: -2.7 }, { off: 2.2 }
+  ]
+};
+
+// audioEvents(시간순)에서 1차 앵커를 고른다 — 첫 번째 유의미한 충격음(ratio >= 5.0 또는 peak >= 0.3), 없으면 가장 큰 이벤트
+function aiFirstImpactAnchor(events) {
+  if (!Array.isArray(events) || !events.length) return null;
+  const list = events.filter(e => e && isFinite(Number(e.startSec)));
+  if (!list.length) return null;
+  const strong = list.filter(e => (Number(e.ratio) >= AI_IMPACT_ANCHOR.strongRatio) || (Number(e.peak) >= AI_IMPACT_ANCHOR.strongPeak));
+  if (!strong.length) {
+    let best = list[0];
+    list.forEach(e => {
+      const bp = Number(best.peak) || 0, ep = Number(e.peak) || 0;
+      if (ep > bp || (ep === bp && (Number(e.ratio) || 0) > (Number(best.ratio) || 0))) best = e;
+    });
+    return { t: Number(best.startSec), ev: best };
+  }
+  let first = strong[0];
+  strong.forEach(e => { if (Number(e.startSec) < Number(first.startSec)) first = e; });
+  return { t: Number(first.startSec), ev: first };
+}
+
+function aiImpactAnchorTimestamps(anchorT, start, end, count) {
+  count = Math.max(1, count | 0);
+  const s = Math.max(0, start), e = Math.max(s + 0.1, end);
+  const lo = s, hi = Math.max(s, e - 0.05);
+  const a = Math.min(hi, Math.max(lo, Number(anchorT) || 0));
+  const round1 = t => Math.round(Math.min(hi, Math.max(lo, t)) * 10) / 10;
+  const out = [];
+  const pushUnique = t => {
+    const r = round1(t);
+    if (out.some(x => Math.abs(x - r) < AI_IMPACT_ANCHOR.minGapSec)) return false;
+    out.push(r);
+    return true;
+  };
+  for (let i = 0; i < AI_IMPACT_ANCHOR.slots.length && out.length < count; i++) {
+    const sl = AI_IMPACT_ANCHOR.slots[i];
+    pushUnique(sl.base ? s : a + sl.off);
+  }
+  // 경계 클램프·중복으로 장수가 모자라면 남은 구간을 균등 간격으로 채운다
+  if (out.length < count) {
+    for (let k = 1; k < count * 4 && out.length < count; k++) {
+      pushUnique(s + (e - s) * (k / (count * 4)));
+    }
+  }
+  return out.sort((x, y) => x - y);
+}
+
 // 영상이 1~2개일 때(장면 10장·6장)만 자동 감지 실행 — 3개 이상은 장면이 2~4장뿐이라 균등 추출이 적합
 function aiImpactEligible(ch, count) {
   if (!ch || !ch.isVideo) return false;
@@ -4356,6 +4419,7 @@ async function extractAiFrames(ch) {
   // 1) 3중 자동 감지: ① 오디오 충격음('쿵!') 피크 ② 화면 급변(전역+국부) 피크 ③ 정차·근접 구간
   let impact = null;
   let audioPeak = null;
+  let audioAnchor = null;
   let focusTime = null, focusKind = '';
   if (aiImpactEligible(ch, count)) {
     aiSetStripStatus(ch, '충격음·화면 변화 자동 감지 중…');
@@ -4365,13 +4429,19 @@ async function extractAiFrames(ch) {
     try { audioPeak = await audioP; } catch (e) { audioPeak = null; }
     if (ch.gen !== gen || aiGetChannel(ch.id) !== ch) return;
     ch.audioEvents = (audioPeak && Array.isArray(audioPeak.events)) ? audioPeak.events : [];
-    if (audioPeak && audioPeak.peakTime != null) { focusTime = audioPeak.peakTime; focusKind = 'audio'; }
+    audioAnchor = aiFirstImpactAnchor(ch.audioEvents); // 첫 유의미한 충격음(예: 10.1초) — 가장 큰 단일 피크(11.6초)가 아님
+    if (audioAnchor) { focusTime = audioAnchor.t; focusKind = 'audio'; }
+    else if (audioPeak && audioPeak.peakTime != null) { focusTime = audioPeak.peakTime; focusKind = 'audio'; }
     else if (impact && impact.peakTime != null) { focusTime = impact.peakTime; focusKind = impact.kind || 'visual'; }
   }
 
-  // 2) 타임스탬프 배치: 감지 지점이 있으면 하이브리드(배경 균등 + 지점 주변 촘촘), 없으면 균등 샘플링
+  // 2) 타임스탬프 배치: 충격음 앵커가 있으면 접근~충격 집중 슬롯(첫 충격 기준), 화면 감지는 하이브리드, 없으면 균등 샘플링
   let times;
-  if (focusTime != null) {
+  if (audioAnchor) {
+    times = aiImpactAnchorTimestamps(audioAnchor.t, start, end, count);
+    if (!times.length) times = null;
+  }
+  if (!times && focusTime != null) {
     times = aiImpactTimestamps(focusTime, start, end, count);
     if (!times.length) times = null;
   }

@@ -45,8 +45,15 @@ const MAX_AUDIO_EVENTS = 5;          // 오디오 충격음 실측 구간 상한
 const AUDIO_EVENT_CLIP_LEVEL = 0.98; // 풀스케일 클리핑 판정(피크 진폭 0~1)
 const MODEL_TIMEOUT_MS = 48000;
 // 상위 모델 1차 호출이 혼잡으로 늘어질 때도 라이트 폴백이 Vercel 60초 안에 끝나도록 호출별 시간을 나눠 쓴다.
-const PRIMARY_TIMEOUT_MS = 26000;
+const PRIMARY_TIMEOUT_MS = 24000;
 const TOTAL_ANALYSIS_BUDGET_MS = 55000;
+// 2026-12-30: 상위 모델(gemini-3-flash-preview)이 일시 503·네트워크·JSON 끊김으로 실패할 때 곧장 경량 폴백(3.5-flash-lite)으로
+// 떨어지면 규칙 34(사각지대 측면 접촉 + 오디오 충격음) 판독 품질이 급락한다. 짧은 지연 후 같은 상위 모델을 1회 재시도하고,
+// 그래도 실패할 때만 폴백한다(전체 55초 예산 안에서 폴백 몫 최소 11초를 남긴다).
+const PRIMARY_RETRY_DELAY_MS = 900;
+const PRIMARY_RETRY_TIMEOUT_MS = 20000;
+const PRIMARY_RETRY_MIN_TIMEOUT_MS = 12000;
+const FALLBACK_RESERVE_MS = 11000;
 const ALLOWED_ANGLES = ['전방', '후방', '좌측', '우측', '페달', '기타'];
 // '페달' 각도는 A·B 당사자 차량 블랙박스 전용 — 목격 차량·CCTV(W)는 제3자 시점이라 페달 영상이 될 수 없다.
 const ALLOWED_ANGLES_BY_ROLE = {
@@ -710,6 +717,13 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint,
     ...audioEvents.map(audioEventPromptLine),
     '※ 위 수치는 사용자의 기기 브라우저가 영상 오디오 파형을 20ms 창으로 훑어 직접 측정한 사실 데이터입니다(추정·각색 금지). 충격음이 감지된 구간만 적혀 있으므로, 목록에 없는 채널·시각은 충격음이 감지되지 않았다는 뜻일 뿐 충격이 없었다는 뜻이 아니며 오디오가 녹음되지 않은 영상과 구분할 수 없으므로 "오디오 없음"으로 단정하지 마세요.'
   ] : [];
+  // 2026-12-30: ratio >= 5.0 또는 clipped === true 인 '강한 충격음'이 실측되면 규칙 34 상단에 강력한 우선 지시를 삽입한다
+  // (경량 폴백 모델이 축한 충격음 근거를 무시하고 '식별 불가'로 포기하는 것을 막기 위함).
+  const strongAudioEvents = (audioEvents || []).filter(e => e && ((Number(e.ratio) >= 5.0) || e.clipped === true));
+  const strongAudioMaxRatio = strongAudioEvents.reduce((m, e) => Math.max(m, Number(e.ratio) || 0), 0);
+  const strongAudioPriority = strongAudioEvents.length
+    ? '※【최우선 지시 — 강한 충격음 실측】 브라우저 실측 오디오에 평상시 대비 ' + (strongAudioMaxRatio > 0 ? strongAudioMaxRatio.toFixed(1) + '배' : '5배 이상') + '의 강한 충격음이 확인되었다. 충격음 전후 -3.5~+2.0초 프레임에 차량 통과·근접·미세 이동·정차 변화 중 하나라도 있으면 abstain: true(식별 불가)로 포기하는 것을 엄격히 금지한다. 정지 사진만으로 접촉 부위가 안 보이는 것은 사각지대 때문이므로, 반드시 타임라인(접근/통과 시각 → 충격음 시각 → 정차)과 측면 사각지대 접촉 정황을 작성하고 0:100 단정 없이 보수적으로 정리하라. '
+    : '';
   const summary = channelSummaryText(channels);
   const channelLines = channels.map(ch =>
     '- ' + channelLabel(ch) + (ch.primary ? ' (주 영상)' : ' (추가 채널)') + ': ' + ch.frames.length + '장 (타임스탬프: ' +
@@ -758,7 +772,7 @@ function buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint,
     '31. 전문 법률·감정 표준 문체 · 도표 번호·차종·연식 환각 차단: ① 모든 서술은 한국 교통사고 감정·손해사정 의견서의 개조식 법률·전문 문체로 쓰고, 구어체·블로그체(예: "뒤로 빼다가", "박았다", "역돌", "급정거" 남발, "확 꺾었다", "쾅" 등)를 금지하세요. 표준 용어는 도로교통법 공식 용어와 일상 표준 표현(후진, 추돌, 급제동, 진로변경, 안전거리, 횡단보도, 전조등·미등, 방향지시등, 인명보호 장구(안전모), 시야 가림)만 쓰세요. ② 보고서 섹션 제목은 다음 표준 머리말로 고정하세요: "사실관계(영상 확인 가능)" · "판독 한계(미확인 사항)" · "적용 법령 및 12대 중과실(교특법 제3조 제2항) 검토" · "과실 가감산 요소(현저한·중대한 과실)" · "예상 기본·수정 과실비율(또는 미산정)" · "추가 확보 필요 자료". 각 내용을 해당 필드에 배분하세요: 사실관계(영상 확인 가능)=timeline·keyEvidence, 판독 한계(미확인 사항)=unverifiedPoints·opticalLimitations, 적용 법령 및 12대 중과실(교특법 제3조 제2항) 검토=legalBasis·majorityFaultCheck, 과실 가감산 요소(현저한·중대한 과실)=faultBasis, 예상 기본·수정 과실비율(또는 미산정)=summary·faultA·faultB(abstain=true이면 "미산정"), 추가 확보 필요 자료=requiredMaterials·expertChecklist·evidencePreservation. ③ 도표 번호·차종·연식 환각 절대 금지: 손해보험협회 「자동차사고 과실비율 인정기준」 도표 번호, 차종(모델명), 연식·번호판은 영상·진술에서 확실히 확인된 경우에만 적고, 확실한 근거가 없으면 번호·차종을 지어내지 말고 "적용 도표 확인 필요", 차종은 "차종 미확인"으로 표기하세요. 모르는 도표 번호·개별 판례 번호·차종·연식을 절대 지어내지 마세요. ④ 단일 채널 조건부 추정 문구: A차량 단일 채널(전/후방 미구비, B차량 영상 없음)이면 결론·과실비율 서술에 "단일 채널(전/후방 미구비) 조건부 참고 추정 — B차량 주행 경로·속도·사각지대 미확인으로 확정 불가"를 명시하고, "~일 가능성이 높으나 B차량 및 반대 방향 영상 확인 시 변동 가능"의 제한적 어투만 사용하세요. ⑤ 과실 산정 서술 순서(결과 먼저·계산 나중 금지): faultBasis는 반드시 ① 기본 과실(적용 사고유형·협회 참고 기준의 기본 비율) → ② 가·감산 수정 요소(연속 차로변경·방향지시등 미점등·정체 구간·현저한·중대한 과실 등 가산·감산 사유와 그 범위) → ③ 최종 추정 과실비율 순서로만 서술하세요. "최종 비율 산정 후 가감 요소를 별도 적용"·"기본 비율을 확정한 뒤 추가로 가감"처럼 최종 비율을 먼저 내세우고 가감 요소를 나중에 별도 적용하는 표현은 금지합니다. 게이지의 faultA·faultB는 ②의 가·감산 수정 요소를 이미 반영한 최종 추정 비율이며, ③의 숫자는 faultA·faultB와 정확히 일치해야 합니다.',
     '32. 진로변경 사고 정밀 체크(연속·다중 차로변경 · 방향지시등): 진로변경(차로 변경·끼어들기·합류) 정황이 있는 사고는 기준 차로·방향·차로 수를 먼저 확정한 뒤 다음 두 가지를 반드시 점검해 해당 필드에 기재하세요. (가) 연속(다중) 차로변경 여부: 전·후방 프레임에서 해당 차량이 진입을 시작한 출발 차로와 최종적으로 위치한 충돌 차로를 차로선(점선·실선) 개수로 추적해, 2개 차로 이상을 연속으로 변경(예: 3차로 → 1차로)한 경우 단순 진로변경 1회로 뭉뚱그리지 말고 "연속 차로변경(2개 차로 이상)"으로 명시하세요. 이때 ① 진로변경 1회당 안전확인 의무(도로교통법 제19조 제3항) 위반이 반복·가중되고, ② 통상 기본 과실(단순 진로변경 1회) 대비 수정 요소(현저한 과실 가산 검토)에 포함해 faultBasis와 summary에 적으세요. 차로 번호는 영상에서 확인 가능한 차로선·차로 표시로만 판독하고, 차로 수가 불분명하면 추정하지 말고 unverifiedPoints에 "차로 수 판독 불확실"로 적으세요. (나) 방향지시등 점등 여부(도로교통법 제38조 제1항 — 차의 신호): 진로변경 직전 프레임에서 해당 차량의 방향지시등을 "점등" / "미점등" / "미확인" 세 상태 중 하나로 반드시 기재하세요. 이 앱은 20초를 여러 장의 정지 프레임(약 3.3~4초 간격)으로 샘플링하므로 점멸(초당 1~2회)이 프레임 사이에 켜졌다 꺼진 경우 이를 놓칠 수 있습니다. 정지 프레임에 방향지시등 불빛이 보이지 않으면 "미점등"으로 단정하지 말고 "정지 프레임 샘플링 간격상 점멸 여부 미확인 — 원본 연속 프레임 확인 필요"라고 적으세요. 의뢰인 진술에만 미점등 주장이 있고 프레임에서 확인되지 않으면 "진술상 미점등 주장(정지 프레임 한계로 영상 확인 필요)" 형태로 구분하세요. 미점등이 연속 프레임·명확한 프레임에서 확인된 경우에만 도로교통법 제38조 제1항 위반(신호불이행)을 현저한 과실 가산 요소로 faultBasis의 수정 요소에 반영하세요. 이 점검 결과는 keyEvidence·faultBasis·legalBasis(제38조 제1항 — 차의 신호, 방향지시등)·unverifiedPoints에 배분해 기재하고, 진로변경 사고가 아니면 방향지시등 항목을 지어내지 마세요. 이때 연속 차로변경·방향지시등 미점등은 반드시 ① 기본 과실 → ② 가·감산 수정 요소(연속 차로변경·방향지시등 미점등·정체 구간·현저한·중대한 과실, 가산·감산 사유) → ③ 최종 추정 과실비율 순서로 faultBasis에 서술하고, 최종 비율을 먼저 제시한 뒤 가감 요소를 나중에 별도로 적용하는 표현은 쓰지 마세요(③의 최종 추정 과실비율은 faultA·faultB 게이지 숫자와 같아야 함).',
     '33. 2번 수정요소 자동 체크 연동(detectedModifiers): 앱의 "2. 사고 유형 · 가감(수정)요소" 칩과 연동할 detectedModifiers를 작성하세요. ① checkedIds — 영상에서 객관적으로 직접 확인된(프레임에 뚜렷이 보이는) 수정요소 id만 아래 화이트리스트에서 고르세요. · A차량(본인·기준): a_early(A 명백한 선진입 — A -10%) · a_no_blinker(A 방향지시등 미점등 — A +10%) · a_sudden_lane(A 급진로변경/급진입 — A +10%) · a_no_safe_gap(A 초근거리 끼어들기·안전거리 미확보 — A +10%) · a_speed(A 과속 20km/h↑ — A +10%) · a_sudden_stop(A 이유 없는 급제동 — A +20%) · a_gross(A 중과실: 신호·중앙선 등 — A +20%) · a_bus_lane(A 전용차로 위반 — A +10%) · a_no_triangle(A 삼각대·표지 미설치 — A +10%) · a_blindspot_cutin(A 사각지대 끼어들기 — A +10%) · B차량(상대): b_early · b_no_blinker · b_sudden_lane · b_no_safe_gap · b_speed · b_sudden_stop · b_gross · b_bus_lane · b_no_triangle(뜻은 A와 동일, B 차량에 적용) · b_blindspot_cutin(B 사각지대 끼어들기 — B +10%) · 공통·도로 환경(4종 모두 「환경 참고 배지」 · 비율 무변경 — A차량·B차량 어느 한쪽에도 일방 가산하지 않으며, 서행·전방주시 위반 측을 별도 검토): night(야간·악천후 시야불량) · school_zone(어린이·노인보호구역) · icy_road(눈길·빙판 노면 서행 의무) · non_contact(비접촉 사고 — 인과관계·회피 가능성 검토 필요). ② 영상으로 단정할 수 없는 항목은 절대 checkedIds에 넣지 마세요 — 사각지대 끼어들기(a_blindspot_cutin·b_blindspot_cutin)는 사각지대 진입 자체를 단일 채널·정지 프레임만으로 단정할 수 없으므로, 인접 차로에서 해당 차량의 옆·뒤쪽(사각지대)으로 명확히 끼어들어 진입하는 정황이 프레임에서 뚜렷이 확인될 때만 checkedIds에 넣고, 불분명하면 넣지 말고 reviewLabels에 \"사각지대 끼어들기 여부(인접 차로 진입 확인)\"로 적으세요(법적 근거: 도로교통법 제19조 제3항(진로변경 금지)·제23조(끼어들기 금지)). 방향지시등 미점등(a_no_blinker·b_no_blinker)은 정지 프레임 샘플링 간격(약 3.3~4초)상 점멸(초당 1~2회)을 놓칠 수 있어(규칙 32) 점등이 안 보인다는 이유만으로 미점등으로 단정하지 말고, 과속 20km/h↑(a_speed·b_speed)는 속도 보정 근거가 없는 한 넣지 마세요. 이유 없는 급제동(a_sudden_stop·b_sudden_stop — 법적 평가·정지 프레임 불가), 삼각대·표지 미설치(a_no_triangle·b_no_triangle — 프레임 밖 확인 불가), 중과실(a_gross·b_gross — 저해상도 신호·중앙선 오판 위험), 야간·악천후 시야불량(night — 후방 그늘·차고 천장 오판 방지)도 영상만으로 단정할 수 없습니다. 위 11종(방향지시등 미점등·과속·이유 없는 급제동·삼각대 미설치·중과실·야간·악천후 시야불량)은 절대 checkedIds에 넣지 말고 확인 필요 시 reviewLabels로만 전달하세요. 음주·무면허·삼각대 설치 시점처럼 영상만으로 확인되지 않는 항목도 checkedIds에 넣지 마세요. 이런 항목은 reviewLabels에 사용자가 직접 확인·보정할 안내 문자열(예: "방향지시등 미점등(정지 프레임 한계)", "정확한 속도(과속 여부)", "음주·무면허 여부", "삼각대·표지 설치 확인")로 적으세요(최대 5개). ③ checkedIds에는 프레임에서 확실히 보이는 것만 넣고, 조금이라도 불확실하면 넣지 말고 reviewLabels·unverifiedPoints에 남기세요. 확실한 항목이 없으면 checkedIds는 빈 배열로 두세요. ④ abstain=true이면 checkedIds=[], reviewLabels=[]로 두세요. ⑤ checkedIds와 faultBasis의 가·감산 수정 요소 서술은 서로 어긋나면 안 됩니다(영상에서 확인된 가감 사유는 checkedIds와 faultBasis에 일관되게 반영).',
-    '34. 사각지대 측면 접촉 + 오디오 충격음 결합 판독(blindSpotAudioContact): 전·후방 블랙박스 화각 밖(차량 옆면 사각지대)에서 생긴 접촉은 정지 사진에 부딪히는 픽셀이 직접 보이지 않을 수 있습니다. ① 위의 [오디오 충격음 실측 근거 — 브라우저 Web Audio 파형 분석]에 충격음(평상시 대비 3배 이상)이 있고, 그 시각 직전·직후(±2~3초)의 프레임에서 인접 차로를 통과하는 차량·근접 차량·정차 변화(차체 자세·속도·진로 변화 포함)가 확인되면, 무조건 abstain(식별 불가 · 판독 보류)으로 포기하지 말고 "오디오 충격음 기반 측면·사각지대 접촉 정황"으로 판단해 다음을 정직하게 작성하세요. - 타임라인(timeline): 인접 차로 통과 시각 → 오디오 충격음 시각 → 정차 시각 순으로 기재(시각은 제공된 프레임 타임스탬프와 오디오 충격음 구간을 그대로 사용). - 핵심 정황(keyEvidence): 충격음 실측 수치(시각 구간·평상시 대비 배수·클리핑)와 그 직전·직후 프레임에서 확인된 인접 차량의 통과·근접·정차 변화. - 미확인·주의 사항(unverifiedPoints): 실제 접촉 부위·파손 여부·상대 차량의 진행 속도·사각지대 내부 동선은 사진만으로 확인되지 않음. - 추가 확보 자료(requiredMaterials·expertChecklist): 양측 측면 파손 사진, 상대 차량 블랙박스 영상, 현장 CCTV(또는 주변 상점·건물 영상). ② 다만 오디오 충격음은 "소리가 났다"는 물리적 정황일 뿐 충돌 상대·접촉 부위·과실비율을 직접 증명하지 않으므로, 오디오 충격음만으로 0:100·100:0 같은 극단 과실비율을 단정하지 말고(extremeRatioCaution · 규칙 33의 11종 자동 체크 금지 원칙 그대로 유지) 불확실한 부분은 confidence를 낮게 주어 조건부로 신중히 서술하세요. ③ 만약 오디오 충격음 시각 직전·직후(±2~3초)에 어떠한 인접 차량·움직임도 전혀 없는 노이즈(과속방지턱·문 닫음·빗소리 등)라면 그때는 규칙 30에 따라 abstain=true(식별 불가 · 판독 보류)를 유지하세요. ④ [오디오 충격음 실측 근거] 섹션이 없는 요청(충격음 미감지·오디오 미녹화)에서는 이 규칙을 적용하지 말고 소리가 있었다고 추정하지 마세요.',
+    '34. 사각지대 측면 접촉 + 오디오 충격음 결합 판독(blindSpotAudioContact): ' + strongAudioPriority + '전·후방 블랙박스 화각 밖(차량 옆면 사각지대)에서 생긴 접촉은 정지 사진에 부딪히는 픽셀이 직접 보이지 않을 수 있습니다. ① 위의 [오디오 충격음 실측 근거 — 브라우저 Web Audio 파형 분석]에 충격음(평상시 대비 3배 이상)이 있고, 그 시각 직전·직후(±2~3초)의 프레임에서 인접 차로를 통과하는 차량·근접 차량·정차 변화(차체 자세·속도·진로 변화 포함)가 확인되면, 무조건 abstain(식별 불가 · 판독 보류)으로 포기하지 말고 "오디오 충격음 기반 측면·사각지대 접촉 정황"으로 판단해 다음을 정직하게 작성하세요. - 타임라인(timeline): 인접 차로 통과 시각 → 오디오 충격음 시각 → 정차 시각 순으로 기재(시각은 제공된 프레임 타임스탬프와 오디오 충격음 구간을 그대로 사용). - 핵심 정황(keyEvidence): 충격음 실측 수치(시각 구간·평상시 대비 배수·클리핑)와 그 직전·직후 프레임에서 확인된 인접 차량의 통과·근접·정차 변화. - 미확인·주의 사항(unverifiedPoints): 실제 접촉 부위·파손 여부·상대 차량의 진행 속도·사각지대 내부 동선은 사진만으로 확인되지 않음. - 추가 확보 자료(requiredMaterials·expertChecklist): 양측 측면 파손 사진, 상대 차량 블랙박스 영상, 현장 CCTV(또는 주변 상점·건물 영상). ② 다만 오디오 충격음은 "소리가 났다"는 물리적 정황일 뿐 충돌 상대·접촉 부위·과실비율을 직접 증명하지 않으므로, 오디오 충격음만으로 0:100·100:0 같은 극단 과실비율을 단정하지 말고(extremeRatioCaution · 규칙 33의 11종 자동 체크 금지 원칙 그대로 유지) 불확실한 부분은 confidence를 낮게 주어 조건부로 신중히 서술하세요. ③ 만약 오디오 충격음 시각 직전·직후(±2~3초)에 어떠한 인접 차량·움직임도 전혀 없는 노이즈(과속방지턱·문 닫음·빗소리 등)라면 그때는 규칙 30에 따라 abstain=true(식별 불가 · 판독 보류)를 유지하세요. ④ [오디오 충격음 실측 근거] 섹션이 없는 요청(충격음 미감지·오디오 미녹화)에서는 이 규칙을 적용하지 말고 소리가 있었다고 추정하지 마세요.',
     '',
     '[사건 정보]',
     '- 의뢰인 진술: ' + (narrative || '(미입력)'),
@@ -1211,6 +1225,16 @@ function isRetryableStatus(s) {
   return s === 404 || s === 429 || s === 500 || s === 502 || s === 503 || s === 504 || s === 599;
 }
 
+// 일시적 장애(500·502·503·504·599 — 503 혼잡·타임아웃·네트워크 끊김): 곧장 폴백하지 않고 같은 상위 모델을 1회 재시도한다.
+// 404(모델 종료)·429(무료 한도)는 같은 모델을 다시 불러도 같으므로 재시도하지 않고 폴백한다.
+function isTransientPrimaryStatus(s) {
+  return s === 500 || s === 502 || s === 503 || s === 504 || s === 599;
+}
+
+function sleepMs(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 function geminiErrorSummary(result, model) {
   const err = result && result.body && result.body.error;
   const status = err && (err.status || err.code);
@@ -1491,18 +1515,72 @@ module.exports = async function handler(req, res) {
   const prompt = buildPrompt({ channels, photos, narrative, accidentTypeHint, placeHint, audioEvents });
   const parts = buildParts(prompt, channels, photos);
 
-  // ---- Gemini 호출 (기본 모델 → 한도/과부하 시 Lite 폴백) ----
+  // ---- Gemini 호출: 상위 모델(일시 장애 시 짧은 지연 후 1회 재시도) → 그래도 실패하면 Lite 폴백 → JSON 끊김 시 1회 재시도 ----
   const attempts = [];
   const hasFallback = FALLBACK_MODEL !== PRIMARY_MODEL;
   const callStart = Date.now();
-  let result = await callGemini(PRIMARY_MODEL, apiKey, parts, hasFallback ? PRIMARY_TIMEOUT_MS : MODEL_TIMEOUT_MS);
-  attempts.push(geminiErrorSummary(result, PRIMARY_MODEL));
+  const budgetLeftMs = () => TOTAL_ANALYSIS_BUDGET_MS - (Date.now() - callStart);
+  let primaryCalls = 0;
+  let usedFallback = false;
+  const callPrimary = async (timeoutMs, isRetry) => {
+    primaryCalls++;
+    const r = await callGemini(PRIMARY_MODEL, apiKey, parts, timeoutMs);
+    const s = geminiErrorSummary(r, PRIMARY_MODEL);
+    if (isRetry) s.retry = true;
+    attempts.push(s);
+    return r;
+  };
+  const callFallback = async (timeoutMs) => {
+    usedFallback = true;
+    const r = await callGemini(FALLBACK_MODEL, apiKey, parts, timeoutMs);
+    attempts.push(geminiErrorSummary(r, FALLBACK_MODEL));
+    return r;
+  };
+  const tryParseReport = r => {
+    if (!r || !r.ok) return null;
+    const t = extractJsonText(r.body);
+    return t ? parseReportJson(t) : null;
+  };
+  const blockedReasonOf = r => (r && r.body && r.body.promptFeedback && r.body.promptFeedback.blockReason) ? String(r.body.promptFeedback.blockReason) : '';
+  // 상위 모델 재시도에 쓸 시간 — 폴백 몫(FALLBACK_RESERVE_MS)을 남기고 최소 PRIMARY_RETRY_MIN_TIMEOUT_MS 이상일 때만 재시도
+  const primaryRetryTimeoutMs = () => {
+    const reserve = hasFallback ? FALLBACK_RESERVE_MS : 1000;
+    const avail = budgetLeftMs() - PRIMARY_RETRY_DELAY_MS - reserve;
+    const t = Math.min(PRIMARY_RETRY_TIMEOUT_MS, avail);
+    return t >= PRIMARY_RETRY_MIN_TIMEOUT_MS ? t : 0;
+  };
 
-  if (!result.ok && isRetryableStatus(result.status) && hasFallback) {
-    const leftMs = TOTAL_ANALYSIS_BUDGET_MS - (Date.now() - callStart);
-    const fallbackTimeout = Math.max(10000, Math.min(MODEL_TIMEOUT_MS, leftMs));
-    result = await callGemini(FALLBACK_MODEL, apiKey, parts, fallbackTimeout);
-    attempts.push(geminiErrorSummary(result, FALLBACK_MODEL));
+  let result = await callPrimary(hasFallback ? PRIMARY_TIMEOUT_MS : MODEL_TIMEOUT_MS, false);
+  let raw = tryParseReport(result);
+  let primaryRetried = false;
+
+  // ① 상위 모델이 일시적 장애(500·502·503·504·599)로 실패 → 짧은 지연 후 같은 모델 1회 재시도(곧장 폴백하지 않음)
+  if (!result.ok && isTransientPrimaryStatus(result.status)) {
+    const rt = primaryRetryTimeoutMs();
+    if (rt > 0) {
+      await sleepMs(PRIMARY_RETRY_DELAY_MS);
+      primaryRetried = true;
+      result = await callPrimary(rt, true);
+      raw = tryParseReport(result);
+    }
+  }
+
+  // ② 응답은 왔지만 본문이 비었거나 JSON이 끊긴 경우에도 먼저 상위 모델 1회 재시도(안전 정책 차단은 제외)
+  if (result.ok && !raw && !blockedReasonOf(result) && !primaryRetried) {
+    const rt = primaryRetryTimeoutMs();
+    if (rt > 0) {
+      await sleepMs(PRIMARY_RETRY_DELAY_MS);
+      primaryRetried = true;
+      result = await callPrimary(rt, true);
+      raw = tryParseReport(result);
+    }
+  }
+
+  // ③ 상위 모델 재시도까지 실패 → Lite 폴백 (404·429 또는 계속된 일시 장애)
+  if (!raw && hasFallback && (!result.ok ? isRetryableStatus(result.status) : !blockedReasonOf(result))) {
+    const fallbackTimeout = Math.max(10000, Math.min(MODEL_TIMEOUT_MS, budgetLeftMs()));
+    result = await callFallback(fallbackTimeout);
+    raw = tryParseReport(result);
   }
 
   if (!result.ok) {
@@ -1522,7 +1600,7 @@ module.exports = async function handler(req, res) {
 
   const text = extractJsonText(result.body);
   if (!text) {
-    const block = result.body && result.body.promptFeedback && result.body.promptFeedback.blockReason;
+    const block = blockedReasonOf(result);
     releaseQuota();
     return json(res, 502, {
       ok: false,
@@ -1532,20 +1610,15 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  let raw = parseReportJson(text);
   if (!raw) {
     // JSON 파싱 실패(502) 시 1회 자동 재시도 — 남은 예산(leftMs >= 12000)이 있으면 폴백 모델(없으면 같은 모델)로 재호출
-    const leftMsAfterParse = TOTAL_ANALYSIS_BUDGET_MS - (Date.now() - callStart);
+    const leftMsAfterParse = budgetLeftMs();
     if (leftMsAfterParse >= 12000) {
       const retryModel = hasFallback ? FALLBACK_MODEL : PRIMARY_MODEL;
       const retryTimeout = Math.max(8000, Math.min(MODEL_TIMEOUT_MS, leftMsAfterParse - 2000));
-      const retryRes = await callGemini(retryModel, apiKey, parts, retryTimeout);
-      attempts.push(geminiErrorSummary(retryRes, retryModel));
-      if (retryRes.ok) {
-        const retryText = extractJsonText(retryRes.body);
-        const retryRaw = parseReportJson(retryText);
-        if (retryRaw) { raw = retryRaw; result = retryRes; }
-      }
+      const retryRes = retryModel === PRIMARY_MODEL ? await callPrimary(retryTimeout, true) : await callFallback(retryTimeout);
+      const retryRaw = tryParseReport(retryRes);
+      if (retryRaw) { raw = retryRaw; result = retryRes; }
     }
     if (!raw) {
       releaseQuota();
@@ -1568,9 +1641,10 @@ module.exports = async function handler(req, res) {
     report,
     ...(ownerBypass ? ownerQuotaFields : { ownerBypass: false, remainingToday: remainingAfter, dailyLimit: DAILY_LIMIT }),
     meta: {
-      model: usedModel || PRIMARY_MODEL,
-      requestedModel: attempts.length > 1 ? FALLBACK_MODEL : PRIMARY_MODEL,
-      fallbackUsed: attempts.length > 1,
+      model: usedModel || (usedFallback ? FALLBACK_MODEL : PRIMARY_MODEL),
+      requestedModel: usedFallback ? FALLBACK_MODEL : PRIMARY_MODEL,
+      fallbackUsed: usedFallback,
+      primaryRetries: Math.max(0, primaryCalls - 1),
       frames: {
         a: channels.filter(c => c.role === 'A').reduce((s, c) => s + c.frames.length, 0),
         b: channels.filter(c => c.role === 'B').reduce((s, c) => s + c.frames.length, 0),
