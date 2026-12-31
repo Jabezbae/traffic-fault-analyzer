@@ -4,9 +4,10 @@
  * 프론트(index.html) 회귀 검사 — 실 브라우저 없이 정적 검사만 한다(실 Gemini 호출 0회).
  *  · 인라인 <script> 문법(node --check) 검증
  *  · 화면 순서(1 영상 → 2 유형 → 3 AI → 결과 보라 게이지 → 4 의뢰인 → 5 요약) 불변 확인
- *  · ACCIDENT_TYPES 49종 baseA/baseB ↔ lib/faultTable.js 1:1 정합
- *  · MODIFIERS 26개 id ↔ api/analyze.js MODIFIER_IDS, 11종 자동체크 금지 목록 정합
+ *  · ACCIDENT_TYPES 51종 baseA/baseB ↔ lib/faultTable.js 1:1 정합
+ *  · MODIFIERS 28개 id ↔ api/analyze.js MODIFIER_IDS, 11종 자동체크 금지 목록 정합
  *  · 실선 진로변경 위반(a_solid_line·b_solid_line) A·B 대칭 · 규칙 32(다) 실선 확인 지침
+ *  · 안전지대·노상장애물 진입 위반(a_safety_zone·b_safety_zone) A·B 대칭 · 도표 차43-7 2종(safety_zone_inside·safety_zone_after) · 규칙 32(라)
  *  · 중복 id 없음, 2단계/Files API/모델 메타 칩 문자열 존재
  *
  * 실행: node tests/frontend-checks.test.js
@@ -75,8 +76,8 @@ function ok(name, cond, detail) {
   const re = /\{ group: '([^']+)', id: '([a-z_0-9]+)', name: '([^']+)', baseA: (\d+), baseB: (\d+),/g;
   let m; const rows = [];
   while ((m = re.exec(html))) rows.push({ id: m[2], a: Number(m[4]), b: Number(m[5]) });
-  ok('ACCIDENT_TYPES 49종', rows.length === 49, String(rows.length));
-  ok('faultTable 49종', table.FAULT_TABLE.length === 49, String(table.FAULT_TABLE.length));
+  ok('ACCIDENT_TYPES 51종', rows.length === 51, String(rows.length));
+  ok('faultTable 51종', table.FAULT_TABLE.length === 51, String(table.FAULT_TABLE.length));
   const diffs = [];
   rows.forEach(r => {
     const e = table.faultTableEntry(r.id);
@@ -92,10 +93,10 @@ function ok(name, cond, detail) {
 {
   const modsBlock = html.slice(html.indexOf('const MODIFIERS = ['), html.indexOf('const MODIFIERS = [') + 4000);
   const ids = Array.from(modsBlock.matchAll(/\{ id: '([a-z_]+)'/g)).map(x => x[1]);
-  ok('index.html MODIFIERS 26개', ids.length === 26, String(ids.length));
+  ok('index.html MODIFIERS 28개', ids.length === 28, String(ids.length));
   const serverMatch = /const MODIFIER_IDS = \[([\s\S]*?)\];/.exec(analyze);
   const serverIds = Array.from((serverMatch ? serverMatch[1] : '').matchAll(/'([a-z_]+)'/g)).map(x => x[1]);
-  ok('서버 MODIFIER_IDS 26개', serverIds.length === 26, String(serverIds.length));
+  ok('서버 MODIFIER_IDS 28개', serverIds.length === 28, String(serverIds.length));
   const missing = ids.filter(id => !serverIds.includes(id));
   ok('수정요소 id 서버·프론트 일치', missing.length === 0, missing.join(','));
 
@@ -108,8 +109,24 @@ function ok(name, cond, detail) {
   const aIds = ids.filter(id => id.indexOf('a_') === 0);
   const bIds = ids.filter(id => id.indexOf('b_') === 0);
   const asym = aIds.filter(id => !bIds.includes('b_' + id.slice(2))).concat(bIds.filter(id => !aIds.includes('a_' + id.slice(2))));
-  ok('A차량 11 · B차량 11 대칭(대소문자 짝 일치)', aIds.length === 11 && bIds.length === 11 && asym.length === 0, aIds.length + '/' + bIds.length + ' asym=' + asym.join(','));
+  ok('A차량 12 · B차량 12 대칭(대소문자 짝 일치)', aIds.length === 12 && bIds.length === 12 && asym.length === 0, aIds.length + '/' + bIds.length + ' asym=' + asym.join(','));
   ok('index.html 칩 법적 근거 안내: 도로교통법 제14조 제5항', html.indexOf('도로교통법 제14조 제5항') >= 0 && html.indexOf('A 실선 진로변경 위반 (A +10%)') >= 0 && html.indexOf('B 실선 진로변경 위반 (B +10%)') >= 0);
+
+  // 안전지대·노상장애물 진입 위반(a_safety_zone·b_safety_zone) — 실선 진로변경 위반과 동일 구조·대칭(+10% / -10%)
+  const szmA = /^\s*\{ id: 'a_safety_zone', group: 'A', text: '([^']+)', deltaA: (-?\d+) \}/m.exec(modsBlock);
+  const szmB = /^\s*\{ id: 'b_safety_zone', group: 'B', text: '([^']+)', deltaA: (-?\d+) \}/m.exec(modsBlock);
+  ok('a_safety_zone: A 그룹 · A 안전지대·노상장애물 진입 위반 · +10% · deltaA +10', !!szmA && szmA[2] === '10' && szmA[1] === 'A 안전지대·노상장애물 진입 위반 (A +10%)', szmA && szmA[0]);
+  ok('b_safety_zone: B 그룹 · B 안전지대·노상장애물 진입 위반 · +10% · deltaA -10', !!szmB && szmB[2] === '-10' && szmB[1] === 'B 안전지대·노상장애물 진입 위반 (B +10%)', szmB && szmB[0]);
+  ok('안전지대·노상장애물 진입 위반 id 프론트·서버 모두 존재', ['a_safety_zone', 'b_safety_zone'].every(id => ids.includes(id) && serverIds.includes(id)));
+  ok('mod-sym-note에 안전지대·노상장애물 진입 위반 포함', /class="mod-sym-note">[^<]*안전지대·노상장애물 진입 위반/.test(html));
+  ok('mod-law-note: 도로교통법 제13조 제5항(안전지대 등 진입금지장소 진입 금지) · 제13조 제3항(중앙선 침범·12대 중과실) 검토', html.indexOf('안전지대·노상장애물 진입 위반 법적 근거: 도로교통법 제13조 제5항(안전지대 등 진입금지장소 진입 금지)') >= 0 && html.indexOf('제13조 제3항(중앙선 침범·12대 중과실) 검토') >= 0);
+  // 사고유형 2종(손해보험협회 공식 도표 차43-7) — index.html · faultTable 1:1
+  const szIn = /\{ group: '진로변경 · 주행', id: 'safety_zone_inside', name: '([^']+)', baseA: (\d+), baseB: (\d+), labelA: '([^']+)', labelB: '([^']+)', note: '([^']+)' \}/.exec(html);
+  const szAfter = /\{ group: '진로변경 · 주행', id: 'safety_zone_after', name: '([^']+)', baseA: (\d+), baseB: (\d+), labelA: '([^']+)', labelB: '([^']+)', note: '([^']+)' \}/.exec(html);
+  ok('safety_zone_inside: 100:0 · 벗어나기 직전·직후 · 라벨 · 도표 차43-7(가) note', !!szIn && szIn[1] === '안전지대 통과 후행 직진 vs 선행 진로변경 (벗어나기 직전·직후)' && szIn[2] === '100' && szIn[3] === '0' && szIn[4] === 'A차 (안전지대 진입·후행 직진)' && szIn[5] === 'B차 (정상 선행 진로변경)' && szIn[6].indexOf('도표 차43-7(가) · 도로교통법 제13조⑤·제19조③·제38조① · 대법원 95다44153') >= 0, szIn && szIn[0]);
+  ok('safety_zone_after: 70:30 · 완전히 벗어난 직후 · 라벨 · 도표 차43-7(나) note', !!szAfter && szAfter[1] === '안전지대 통과 후행 직진 vs 선행 진로변경 (완전히 벗어난 직후)' && szAfter[2] === '70' && szAfter[3] === '30' && szAfter[4] === 'A차 (안전지대 통과·후행 직진)' && szAfter[5] === 'B차 (정상 선행 진로변경)' && szAfter[6].indexOf('도표 차43-7(나) · 도로교통법 제13조⑤·제19조③·제38조① · 대법원 95다44153') >= 0, szAfter && szAfter[0]);
+  ok('faultTable safety_zone_* 100:0 · 70:30 · law 차43-7(가)/(나) · 제13조⑤', !!table.faultTableEntry('safety_zone_inside') && table.faultTableEntry('safety_zone_inside').baseA === 100 && table.faultTableEntry('safety_zone_inside').baseB === 0 && table.faultTableEntry('safety_zone_inside').law.indexOf('도표 차43-7(가) · 도로교통법 제13조⑤·제19조③·제38조① · 대법원 95다44153') >= 0 && !!table.faultTableEntry('safety_zone_after') && table.faultTableEntry('safety_zone_after').baseA === 70 && table.faultTableEntry('safety_zone_after').baseB === 30 && table.faultTableEntry('safety_zone_after').law.indexOf('도표 차43-7(나) · 도로교통법 제13조⑤·제19조③·제38조① · 대법원 95다44153') >= 0);
+  ok('49유형 표기 잔존 없음(51유형 4곳 일관)', html.indexOf('49유형') < 0 && html.split('51유형 과실비율').length - 1 === 4, String(html.split('51유형 과실비율').length - 1));
 
   const unconfBlock = /const AI_MOD_UNCONFIRMABLE = \[([\s\S]*?)\];/.exec(html);
   const unconfClient = Array.from((unconfBlock ? unconfBlock[1] : '').matchAll(/'([a-z_]+)'/g)).map(x => x[1]);
@@ -117,6 +134,7 @@ function ok(name, cond, detail) {
   const unconfServer = Array.from((unconfServerBlock ? unconfServerBlock[1] : '').matchAll(/'([a-z_]+)'/g)).map(x => x[1]);
   ok('11종 자동체크 금지 목록 일치', unconfClient.length === 11 && unconfServer.length === 11 && unconfClient.every(x => unconfServer.includes(x)), unconfClient.length + '/' + unconfServer.length);
   ok('실선 진로변경 위반은 자동체크 금지 목록에 없음(시각 확인 가능)', ['a_solid_line', 'b_solid_line'].every(id => !unconfClient.includes(id) && !unconfServer.includes(id)));
+  ok('안전지대·노상장애물 진입 위반은 자동체크 금지 목록에 없음(시각 확인 가능)', ['a_safety_zone', 'b_safety_zone'].every(id => !unconfClient.includes(id) && !unconfServer.includes(id)));
 
   // 규칙 32(다) — 백색 실선(진로변경 금지구간) 위반 여부 지침
   ok('규칙 32(다) 백색 실선 · 도로교통법 제14조 제5항 점검 항목', analyze.indexOf('(다) 백색 실선(진로변경 금지구간) 위반 여부(도로교통법 제14조 제5항)') >= 0);
@@ -124,7 +142,17 @@ function ok(name, cond, detail) {
   ok('규칙 32(다) 앞지르기 금지 장소(제22조 제3항) → 교특법 제3조 제2항 제4호(12대 중과실) 검토 메모', analyze.indexOf('도로교통법 제22조 제3항') >= 0 && analyze.indexOf('교통사고처리 특례법 제3조 제2항 제4호(12대 중과실) 검토 메모') >= 0);
   ok('규칙 32(다) 불분명하면 실선·점선 구분 미확인 · 단정 금지', analyze.indexOf('실선·점선 구분 미확인') >= 0 && analyze.indexOf('실선 위반으로 단정하지 마세요') >= 0);
   ok('규칙 33 화이트리스트 안내에 a_solid_line · b_solid_line 추가', analyze.indexOf('a_solid_line(A 실선 진로변경 위반 — A +10%)') >= 0 && analyze.indexOf('b_solid_line(B 실선 진로변경 위반 — B +10%)') >= 0);
-  ok('스키마 enum은 MODIFIER_IDS(26개) 참조', analyze.indexOf('items: { type: \'STRING\', enum: MODIFIER_IDS }') >= 0);
+  // 규칙 32(라) — 안전지대·노상장애물 표시 진입 위반(도로교통법 제13조 제5항) 지침
+  ok('규칙 32 네 가지 점검으로 갱신', analyze.indexOf('다음 네 가지를 반드시 점검해 해당 필드에 기재하세요') >= 0);
+  ok('규칙 32(라) 안전지대·노상장애물 표시 진입 위반(도로교통법 제13조 제5항) 점검 항목', analyze.indexOf('(라) 안전지대·노상장애물 표시 진입 위반 여부(도로교통법 제13조 제5항)') >= 0);
+  ok('규칙 32(라) 명확한 표시 → 안전지대·노상장애물 진입 위반 확인 · a_safety_zone/b_safety_zone 자동 체크 검토', analyze.indexOf('안전지대·노상장애물 진입 위반 확인') >= 0 && analyze.indexOf('a_safety_zone(A차량)·b_safety_zone(B차량) 자동 체크를 검토') >= 0);
+  ok('규칙 32(라) 중앙선 횡단·유턴 → 제13조 제3항(중앙선 침범·12대 중과실) 검토', analyze.indexOf('제13조 제3항(중앙선 침범·12대 중과실)도 함께 검토') >= 0);
+  ok('규칙 32(라) 불분명하면 안전지대·노상장애물 진입 여부 미확인 · 단정 금지', analyze.indexOf('안전지대·노상장애물 진입 여부 미확인') >= 0 && analyze.indexOf('진입 위반으로 단정하지 마세요') >= 0);
+  ok('규칙 33 화이트리스트 안내에 a_safety_zone · b_safety_zone 추가', analyze.indexOf('a_safety_zone(A 안전지대·노상장애물 진입 위반 — A +10%)') >= 0 && analyze.indexOf('b_safety_zone(B 안전지대·노상장애물 진입 위반 — B +10%)') >= 0);
+  ok('규칙 33 ② 안전지대·노상장애물 진입 위반 미확인 reviewLabels 지침', analyze.indexOf('안전지대·노상장애물 진입 위반(a_safety_zone·b_safety_zone)은 안전지대·황색 사선 노상장애물 표시가 프레임에서 명확하고 그 표시를 진입·횡단하는 것이 뚜렷할 때만 checkedIds에 넣고') >= 0 && analyze.indexOf('reviewLabels에 \\"안전지대·노상장애물 진입 여부 미확인\\"으로 적으세요(법적 근거: 도로교통법 제13조 제5항)') >= 0);
+  ok('법령 목록에 제13조⑤(안전지대 등 진입금지장소 진입 금지) 추가', analyze.indexOf('제13조⑤(안전지대 등 진입금지장소 진입 금지') >= 0);
+  ok('도표 차43-7 검증 화이트리스트 포함', analyze.indexOf("'차43-7'") >= 0);
+  ok('스키마 enum은 MODIFIER_IDS(28개) 참조', analyze.indexOf('items: { type: \'STRING\', enum: MODIFIER_IDS }') >= 0 && /const MODIFIER_IDS = \[([\s\S]*?)\];/.exec(analyze)[1].match(/'[a-z_]+'/g).length === 28);
 }
 
 // ---- 5) 2단계 판독 · Files API · 모델 메타 UI ----

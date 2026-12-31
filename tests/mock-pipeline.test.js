@@ -245,7 +245,7 @@ function ok(name, cond, detail) {
     ok('4 분석 후 DELETE', calls.some(c => c.method === 'DELETE' && c.url.indexOf('/v1beta/files/abc123') >= 0));
     const promptText = payload ? payload.contents[0].parts[0].text : '';
     ok('4 프롬프트: 원본급 영상 섹션', promptText.indexOf('[🎞 원본급 연속 영상') >= 0);
-    ok('4 프롬프트: 표준 비율표 49유형', (promptText.match(/^- [a-z_0-9]+: /gm) || []).length >= 49, String((promptText.match(/^- [a-z_0-9]+: /gm) || []).length));
+    ok('4 프롬프트: 표준 비율표 51유형', (promptText.match(/^- [a-z_0-9]+: /gm) || []).length >= 51, String((promptText.match(/^- [a-z_0-9]+: /gm) || []).length));
     ok('4 프롬프트: 규칙 35(sceneFacts)', promptText.indexOf('35. 2단계 구조화 판독 1단계') >= 0);
     ok('4 프롬프트: 무관 차량 분리 지시', promptText.indexOf('irrelevantPassingVehicles') >= 0 && promptText.indexOf('구급차') >= 0);
     ok('4 프롬프트 길이 합리적(<60KB)', promptText.length < 60000, String(promptText.length));
@@ -351,13 +351,14 @@ function ok(name, cond, detail) {
     ok('9 유료 키 없음 503', res.statusCode === 503 && out.code === 'FILES_API_KEY_MISSING', JSON.stringify(out));
   }
 
-  // ================= 10) 실선 진로변경 위반(a_solid_line·b_solid_line) 감지·규칙 32 =================
+  // ================= 10) 실선 진로변경 위반(a_solid_line·b_solid_line) · 안전지대·노상장애물 진입 위반(a_safety_zone·b_safety_zone) 감지·규칙 32 =================
   {
     calls.length = 0;
     process.env.GEMINI_PAID_API_KEY = '';
     geminiResponder = async () => geminiOk(baseReport({
+      legalBasis: ['도로교통법 제13조 제5항(안전지대 등 진입금지장소 진입 금지)', '손해보험협회 도표 차43-7(가)', '도표 차99-9'],
       detectedModifiers: {
-        checkedIds: ['b_solid_line', 'a_solid_line', 'not_a_real_id', 'b_no_blinker'],
+        checkedIds: ['b_solid_line', 'a_solid_line', 'a_safety_zone', 'b_safety_zone', 'not_a_real_id', 'b_no_blinker'],
         reviewLabels: []
       }
     }), 'gemini-test-primary');
@@ -376,10 +377,19 @@ function ok(name, cond, detail) {
     ok('10 a_solid_line·b_solid_line 자동 체크 통과', ids.includes('a_solid_line') && ids.includes('b_solid_line'), JSON.stringify(ids));
     ok('10 화이트리스트 밖 id 제거', !ids.includes('not_a_real_id'), JSON.stringify(ids));
     ok('10 b_no_blinker는 자동 체크 제외(확인 안내로 전환)', !ids.includes('b_no_blinker'), JSON.stringify(ids));
-    ok('10 스키마 enum 26개에 a_solid_line·b_solid_line 포함', enumIds.length === 26 && enumIds.includes('a_solid_line') && enumIds.includes('b_solid_line') && enumIds.includes('a_blindspot_cutin'), String(enumIds.length));
+    ok('10 스키마 enum 28개에 a_solid_line·b_solid_line 포함', enumIds.length === 28 && enumIds.includes('a_solid_line') && enumIds.includes('b_solid_line') && enumIds.includes('a_blindspot_cutin'), String(enumIds.length));
+    ok('10 a_safety_zone·b_safety_zone 자동 체크 통과', ids.includes('a_safety_zone') && ids.includes('b_safety_zone'), JSON.stringify(ids));
+    ok('10 스키마 enum 28개에 a_safety_zone·b_safety_zone 포함', enumIds.length === 28 && enumIds.includes('a_safety_zone') && enumIds.includes('b_safety_zone'), String(enumIds.length));
     ok('10 프롬프트 규칙 32(다) 백색 실선 지침 포함', promptText.indexOf('(다) 백색 실선(진로변경 금지구간) 위반 여부(도로교통법 제14조 제5항)') >= 0);
     ok('10 프롬프트 규칙 32(다) 실선·점선 구분 미확인 · 단정 금지 포함', promptText.indexOf('실선·점선 구분 미확인') >= 0 && promptText.indexOf('실선 위반으로 단정하지 마세요') >= 0);
     ok('10 프롬프트 규칙 32(다) 12대 중과실(제3조 제2항 제4호) 검토 메모 포함', promptText.indexOf('교통사고처리 특례법 제3조 제2항 제4호(12대 중과실)') >= 0);
+    ok('10 프롬프트 규칙 32(라) 안전지대·노상장애물 표시 진입 위반(도로교통법 제13조 제5항) 포함', promptText.indexOf('(라) 안전지대·노상장애물 표시 진입 위반 여부(도로교통법 제13조 제5항)') >= 0 && promptText.indexOf('다음 네 가지를 반드시 점검') >= 0);
+    ok('10 프롬프트 규칙 32(라) 미확인 시 단정 금지 문구 포함', promptText.indexOf('안전지대·노상장애물 진입 여부 미확인') >= 0 && promptText.indexOf('진입 위반으로 단정하지 마세요') >= 0);
+    ok('10 프롬프트 규칙 32(라) 제13조 제3항(중앙선 침범·12대 중과실) 병기 검토 포함', promptText.indexOf('제13조 제3항(중앙선 침범·12대 중과실)도 함께 검토') >= 0);
+    ok('10 프롬프트 규칙 33 화이트리스트 a_safety_zone·b_safety_zone 추가', promptText.indexOf('a_safety_zone(A 안전지대·노상장애물 진입 위반 — A +10%)') >= 0 && promptText.indexOf('b_safety_zone(B 안전지대·노상장애물 진입 위반 — B +10%)') >= 0);
+    ok('10 프롬프트 법령 목록 제13조⑤(안전지대 등 진입금지장소 진입 금지)', promptText.indexOf('제13조⑤(안전지대 등 진입금지장소 진입 금지') >= 0);
+    ok('10 프롬프트 표준 비율표 51유형 · safety_zone_inside/after key', (promptText.match(/^- [a-z_0-9]+: /gm) || []).length >= 51 && promptText.indexOf('safety_zone_inside:') >= 0 && promptText.indexOf('safety_zone_after:') >= 0, String((promptText.match(/^- [a-z_0-9]+: /gm) || []).length));
+    ok('10 도표 차43-7 검증 화이트리스트 보존 · 미검증 도표는 치환', !!out && Array.isArray(out.report.legalBasis) && out.report.legalBasis.join('|').indexOf('차43-7') >= 0 && out.report.legalBasis.join('|').indexOf('차99-9') < 0 && out.report.legalBasis.join('|').indexOf('적용 도표 확인 필요') >= 0, out && JSON.stringify(out.report.legalBasis));
   }
 
   // ================= 11) 제한적 1차 판독(partialReading) 우선 · abstain 최후 수단 =================
