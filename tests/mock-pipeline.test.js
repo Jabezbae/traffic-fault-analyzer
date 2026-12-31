@@ -382,6 +382,108 @@ function ok(name, cond, detail) {
     ok('10 프롬프트 규칙 32(다) 12대 중과실(제3조 제2항 제4호) 검토 메모 포함', promptText.indexOf('교통사고처리 특례법 제3조 제2항 제4호(12대 중과실)') >= 0);
   }
 
+  // ================= 11) 제한적 1차 판독(partialReading) 우선 · abstain 최후 수단 =================
+  {
+    calls.length = 0;
+    process.env.GEMINI_PAID_API_KEY = '';
+    const analyzeSrc = require('fs').readFileSync(path.join(ROOT, 'api/analyze.js'), 'utf8');
+    const partialScenarios = [
+      { scenario: 'A차량 주행 중 인접 차로 차량의 측면 접촉', basis: '충격음 6.8~8.1초(15.2배) · 0.0~5.0초 주행 → 5.0~11.6초 저속 이동', faultFactors: '상대 차량이 진로변경한 경우 상대 과실 가중 — 후방 영상 확인 필요' },
+      { scenario: '야간 노면 단차·장애물 충격', basis: '충격음 3구간 · 접촉 차량 프레임 미확인', faultFactors: '회피 가능성에 따라 과실 조정 — 원본 필요' }
+    ];
+    const partialBase = {
+      summary: '제한적 1차 판독 — 야간 액정 재촬영본, 주행 중 충격음 3구간 확인',
+      faultA: 40, faultB: 60, ratioA: 40, ratioB: 60,
+      abstain: false, partialReading: true, faultRatioWithheld: false,
+      readingLimitations: ['블랙박스 액정 재촬영본', '야간 저조도·빛 번짐'],
+      conditionalScenarios: partialScenarios,
+      confidence: '보통',
+      accidentType: '진로변경 추정(미확정)',
+      timeline: [{ time: '00:05.0', label: '저속 이동', detail: '주행 상태 실측 0.0~5.0초 주행 → 5.0~11.6초 저속 이동' }, { time: '00:06.8', label: '충격음', detail: '충격음 실측 6.8~8.1초(15.2배)' }],
+      keyEvidence: ['야간 다차로 도로, 가로등 점등', '충격음 6.8~8.1초(15.2배) · 9.2~9.4초(13.3배) · 9.7~10.8초(6.1배)'],
+      unverifiedPoints: ['미확인 — 원본 확인 필요: 상대 차량 종류·번호판', '미확인 — 원본 확인 필요: 신호 색', '미확인 — 원본 확인 필요: 정확한 속도'],
+      sceneFacts: Object.assign({}, baseReport().sceneFacts, { suggestedTypeKey: 'unknown', bManeuver: '확인 불가', uncertaintyFlags: ['야간 저조도', '액정 재촬영본', 'B차량 미확인'] })
+    };
+
+    // (a) 부분 가독 + 조건부 잠정 비율 숫자 있음
+    geminiResponder = async () => geminiOk(baseReport(partialBase), 'gemini-test-primary');
+    let handler = await loadAnalyze();
+    let res = makeRes();
+    await handler(makeReq({ body: { aFrames: [frame(1), frame(2)], narrative: '야간 액정 재촬영본' } }), res);
+    let out = res.json();
+    let r = out && out.report;
+    let modelCall = calls.find(c => c.url.indexOf('/v1beta/models/') >= 0);
+    let payload = modelCall ? JSON.parse(modelCall.opts.body) : null;
+    let promptText = payload ? payload.contents[0].parts[0].text : '';
+    const schemaProps = payload ? (((payload.generationConfig || {}).responseSchema || {}).properties || {}) : {};
+    ok('11a partialReading 유지 · abstain=false', r && r.partialReading === true && r.abstain === false, JSON.stringify({ p: r && r.partialReading, a: r && r.abstain }));
+    ok('11a 조건부 잠정 비율 유지(40:60)', r && r.faultA === 40 && r.faultB === 60 && r.faultRatioWithheld === false && r.ratioA === 40 && r.ratioB === 60);
+    ok('11a confidence는 낮음으로 고정', r && r.confidence === '낮음', r && r.confidence);
+    ok('11a readingLimitations 2개 보존', r && Array.isArray(r.readingLimitations) && r.readingLimitations.length === 2);
+    ok('11a conditionalScenarios 2개 보존', r && Array.isArray(r.conditionalScenarios) && r.conditionalScenarios.length === 2 && r.conditionalScenarios[0].scenario.indexOf('측면 접촉') >= 0);
+    ok('11a timeline·keyEvidence 보존(내용을 버리지 않음)', r && r.timeline.length === 2 && r.keyEvidence.length === 2);
+    const csProps = schemaProps.conditionalScenarios && schemaProps.conditionalScenarios.items && schemaProps.conditionalScenarios.items.properties ? Object.keys(schemaProps.conditionalScenarios.items.properties) : [];
+    const schemaReq = payload ? (((payload.generationConfig || {}).responseSchema || {}).required || []) : [];
+    ok('11a 스키마에 partialReading·readingLimitations·conditionalScenarios', !!schemaProps.partialReading && !!schemaProps.readingLimitations && !!schemaProps.conditionalScenarios && csProps.join(',') === 'scenario,basis,faultFactors' && ['partialReading', 'readingLimitations', 'conditionalScenarios'].every(k => schemaReq.includes(k)), csProps.join(','));
+    ok('11a 프롬프트 규칙 30 — 판독 우선 원칙 · partialReading 우선', promptText.indexOf('30. 판독 우선 원칙 — 제한적 1차 판독(partialReading) 우선, 판독 불가(abstain)는 최후 수단') >= 0 && promptText.indexOf('partialReading=true로 "제한적 1차 판독"을 작성하세요') >= 0);
+    ok('11a 프롬프트 규칙 30 — abstain은 단서가 전혀 없을 때만', promptText.indexOf('abstain=true는 영상·사진·진술 어디에도 판독 단서가 전혀 없을 때만 쓴다') >= 0);
+    ok('11a 프롬프트 — 조건부 시나리오 · 미확인 분리 지시', promptText.indexOf('conditionalScenarios에 관찰 가능한 이동 방향·충격 시각·감속·정차 전환에 근거한 조건부 사고 시나리오 2~3개') >= 0 && promptText.indexOf('미확인 — 원본 확인 필요') >= 0);
+    ok('11a 예전 즉시 포기 규칙 문구 제거', promptText.indexOf('식별 불가 · 판독 보류(abstain) 최우선 판정') < 0);
+    ok('11a 클립 보조 정지 장면 상한 6', analyzeSrc.indexOf('const MAX_CLIP_FRAMES_WITH_CLIP = 6;') >= 0);
+
+    // (b) 부분 가독 + 비율 숫자 보류(null) — abstain이 아니라 partial로 남아야 한다
+    geminiResponder = async () => geminiOk(baseReport(Object.assign({}, partialBase, {
+      faultA: null, faultB: null, ratioA: null, ratioB: null, faultRatioWithheld: true,
+      summary: '제한적 1차 판독 — 야간 액정 재촬영본, 상대 차량 미확인으로 조건부 쟁점만 정리',
+      requiredMaterials: []
+    })), 'gemini-test-primary');
+    handler = await loadAnalyze();
+    res = makeRes();
+    await handler(makeReq({ body: { aFrames: [frame(1), frame(2)], narrative: '야간 액정 재촬영본' } }), res);
+    out = res.json();
+    r = out && out.report;
+    ok('11b 비율 보류 partial — abstain=false · partialReading=true', r && r.abstain === false && r.partialReading === true);
+    ok('11b 비율 보류 partial — faultA/B·ratioA/B null · faultRatioWithheld=true', r && r.faultA === null && r.faultB === null && r.ratioA === null && r.ratioB === null && r.faultRatioWithheld === true);
+    ok('11b 비율 보류 partial — conditionalScenarios·timeline·unverifiedPoints 보존', r && r.conditionalScenarios.length === 2 && r.timeline.length === 2 && r.unverifiedPoints.length >= 3);
+    ok('11b 비율 보류 partial — requiredMaterials 기본값 3개', r && Array.isArray(r.requiredMaterials) && r.requiredMaterials.length === 3 && r.requiredMaterials[0].indexOf('원본') >= 0);
+    ok('11b 비율 보류 partial — extremeRatioCaution=false', r && r.extremeRatioCaution === false);
+
+    // (c) abstain·partialReading 모두 true + 판독 내용 있음 → 제한적 1차 판독 우선
+    geminiResponder = async () => geminiOk(baseReport(Object.assign({}, partialBase, { abstain: true })), 'gemini-test-primary');
+    handler = await loadAnalyze();
+    res = makeRes();
+    await handler(makeReq({ body: { aFrames: [frame(1)], narrative: '야간 저조도' } }), res);
+    out = res.json();
+    r = out && out.report;
+    ok('11c abstain+partial 동시 true → 판독 내용 있으면 partial 우선', r && r.partialReading === true && r.abstain === false, JSON.stringify({ p: r && r.partialReading, a: r && r.abstain }));
+
+    // (d) partialReading 플래그 없이 fault null + 내용 있음 → abstain으로 내용을 버리지 않고 partial로 정규화
+    const noFlag = Object.assign({}, partialBase, { partialReading: false, faultA: null, faultB: null, ratioA: null, ratioB: null, faultRatioWithheld: true });
+    delete noFlag.partialReading;
+    geminiResponder = async () => geminiOk(baseReport(noFlag), 'gemini-test-primary');
+    handler = await loadAnalyze();
+    res = makeRes();
+    await handler(makeReq({ body: { aFrames: [frame(1)], narrative: '야간 저조도' } }), res);
+    out = res.json();
+    r = out && out.report;
+    ok('11d 플래그 없이 fault null + 내용 → partial(내용 보존)', r && r.abstain === false && r.partialReading === true && r.timeline.length === 2, JSON.stringify({ a: r && r.abstain, p: r && r.partialReading }));
+
+    // (e) 내용 전무 + abstain=true → 판독 불가(abstain) 유지 · partialReading=false
+    geminiResponder = async () => geminiOk(baseReport({
+      summary: '식별 불가 (판독 보류) — 화면이 완전히 백화되어 도로 확인 불가', faultA: null, faultB: null, ratioA: null, ratioB: null,
+      abstain: true, partialReading: false, faultRatioWithheld: true, abstainReason: '노출 과다로 화면 백화 — 도로·차량 확인 불가',
+      confidence: '낮음', accidentType: '', timeline: [], keyEvidence: [], legalBasis: [], unverifiedPoints: [],
+      conditionalScenarios: [], readingLimitations: ['노출 과다·백화'], sceneFacts: null
+    }), 'gemini-test-primary');
+    handler = await loadAnalyze();
+    res = makeRes();
+    await handler(makeReq({ body: { aFrames: [frame(1)], narrative: '백화 영상' } }), res);
+    out = res.json();
+    r = out && out.report;
+    ok('11e 판독 불가(abstain) 유지 · partialReading=false', r && r.abstain === true && r.partialReading === false && r.faultA === null && r.conditionalScenarios.length === 0);
+    ok('11e abstain 사유·가독 제한 보존', r && r.abstainReason.indexOf('백화') >= 0 && r.readingLimitations.length === 1);
+  }
+
   const failed = results.filter(r => !r.pass);
   console.log('');
   results.forEach(r => console.log((r.pass ? 'PASS  ' : 'FAIL  ') + r.name + (r.pass ? '' : '  [' + r.detail + ']')));

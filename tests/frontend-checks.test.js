@@ -154,7 +154,7 @@ function ok(name, cond, detail) {
     ok('핵심 함수 유지: ' + fn, target.indexOf(fn) >= 0);
   });
   ok('서버 abstain 정규화 유지', analyze.indexOf("abstainReason = abstain ?") >= 0);
-  ok('서버 극단 경고 유지', analyze.indexOf('extremeRatioCaution = abstain !== true && (a === 0 || b === 0)') >= 0);
+  ok('서버 극단 경고 유지', analyze.indexOf('extremeRatioCaution = abstain !== true && ratioWithheld !== true && (a === 0 || b === 0)') >= 0);
   ok('서버 도표 환각 차단 유지', analyze.indexOf('UNVERIFIED_CHART_REPL') >= 0);
   ok('서버 단일 채널 안내 유지', analyze.indexOf('SINGLE_CHANNEL_NOTE') >= 0);
   ok('서버 ownerBypass 우회 유지', analyze.indexOf('hasValidOwnerCookie(req)') >= 0 && analyze.indexOf("OWNER_COOKIE_NAME = 'tfa_owner'") >= 0);
@@ -253,6 +253,97 @@ function ok(name, cond, detail) {
     const clip32094 = api.aiClipRangeFor({ duration: 20.2, audioEvents: ev32094, motionSummary: ms32094, impactInfo: null });
     ok('32094 클립 = 06.6~12.1초 유지', !!clip32094 && clip32094.startSec === 6.6 && clip32094.endSec === 12.1, JSON.stringify(clip32094));
   }
+}
+
+// ---- 9) 제한적 1차 판독(partialReading) 우선 · 클립 보조 6장 · 입력 완성도 · 야간 자동 감마 ----
+{
+  const slice = (startMarker, endMarker) => {
+    const a = html.indexOf(startMarker);
+    if (a < 0) return '';
+    const b = html.indexOf(endMarker, a);
+    return b > a ? html.slice(a, b) : '';
+  };
+  // (a) UI·문구 존재
+  ['function aiPartialBoxHtml(', 'function aiPartialRatioBoxHtml(', 'function aiPartialScenariosHtml(', 'function aiPartialUpgradeHtml(',
+   'function aiCompletenessHtml(', 'function aiComputeInputCompleteness(', 'function aiReRecordHint(', 'function aiIsPartialReport(',
+   'function aiHasNumericRatio(', 'function aiAutoGammaDataUrl(', 'function aiMeanLuma(', 'function aiAutoGammaLut('].forEach(fn => {
+    ok('신규 함수 유지: ' + fn, html.indexOf(fn) >= 0);
+  });
+  ok('결과 상단 제한적 1차 판독 안내 박스', html.indexOf('id=\"aiPartialBox\"') >= 0 && html.indexOf('제한적 1차 판독 · 신뢰도 낮음') >= 0);
+  ok('조건부 시나리오·과실 쟁점 섹션', html.indexOf('id=\"aiPartialScenarios\"') >= 0 && html.indexOf('조건부 사고 시나리오 · 과실 쟁점 (제한적 1차 판독)') >= 0);
+  ok('비율 보류 시 대체 박스(단일 비율 미산정)', html.indexOf('id=\"aiPartialRatioBox\"') >= 0 && html.indexOf('조건부 과실 쟁점 · 단일 비율 미산정') >= 0);
+  ok('2차 업그레이드 배너(결과 대체 아님)', html.indexOf('id=\"aiUpgradeNote\"') >= 0 && html.indexOf('원본 MP4/AVI 파일을 추가하면 판독 정밀도가 올라갑니다') >= 0);
+  ok('입력 정보 완성도 · 판독 한계 안내 박스', html.indexOf('id=\"aiCompletenessBox\"') >= 0 && html.indexOf('입력 정보 완성도 · 판독 한계 안내') >= 0 && html.indexOf('제공된 자료') >= 0 && html.indexOf('미입력 항목') >= 0);
+  ok('입력 완성도 안내 문구(사용자 지정 원문)', html.indexOf('현재 제출된 자료와 미입력 조건을 기준으로 확인 가능한 범위 내에서 작성된 제한적 1차 판독입니다. 입력 자료가 부족한 경우 정밀한 과실비율 산정에는 한계가 있으므로, 보다 정확한 분석을 위해 원본 MP4/AVI 영상과 도로 환경·진술·가감요소를 함께 입력해 주세요.') >= 0);
+  ok('renderAiReport에 completeness·partial 렌더 연결', html.indexOf('aiCompletenessHtml(meta.inputCompleteness)') >= 0 && html.indexOf('aiPartialBoxHtml(r) +') >= 0 && html.indexOf('aiPartialScenariosHtml(r) +') >= 0 && html.indexOf('aiPartialUpgradeHtml(r)) +') >= 0 && html.indexOf('partialWithheld ? aiPartialRatioBoxHtml(r)') >= 0);
+  ok('상담 CTA 유지(교통사고감정사 배영근)', html.indexOf('교통사고감정사 배영근 · 검수 · 손해사정 · 소송 상담 카드로 이동') >= 0 && html.indexOf('참고용 AI 1차 분석') >= 0);
+  // (b) 서버 프롬프트·상수
+  ok('서버: 규칙 30 판독 우선 원칙 · old 즉시 포기 문구 제거', analyze.indexOf('30. 판독 우선 원칙 — 제한적 1차 판독(partialReading) 우선, 판독 불가(abstain)는 최후 수단') >= 0 && analyze.indexOf('식별 불가 · 판독 보류(abstain) 최우선 판정') < 0);
+  ok('서버: 클립 보조 정지 장면 상한 6', analyze.indexOf('const MAX_CLIP_FRAMES_WITH_CLIP = 6;') >= 0);
+  ok('서버: partialReading·readingLimitations·conditionalScenarios 스키마', analyze.indexOf('partialReading: { type: \'BOOLEAN\'') >= 0 && analyze.indexOf('readingLimitations: { type: \'ARRAY\'') >= 0 && analyze.indexOf('conditionalScenarios: {') >= 0);
+  ok('서버: normalizeConditionalScenarios 헬퍼', analyze.indexOf('function normalizeConditionalScenarios(') >= 0 && analyze.indexOf('const partial = !abstain && (rawPartialFlag || ratioRawWithheld);') >= 0);
+  // (c) aiPickClipSupportFrames — 10장 → 6장(충격 전·중·후 + 균등)
+  try {
+    const pickCode = slice('function aiPickEven(arr, n) {', '\nfunction aiPayloadToBody(') + '\n' +
+      slice('/* 🎬 클립과 함께 보내는 보조 정지 장면', 'const AI_IS_STATIC_HOST =');
+    const api = new Function(pickCode + '\nreturn { aiPickEven: aiPickEven, aiPickClipSupportFrames: aiPickClipSupportFrames, MAX: AI_CLIP_SUPPORT_MAX };')();
+    ok('aiPickClipSupportFrames 상한 6', api.MAX === 6);
+    const ts = [0, 1.3, 2.6, 3.9, 5.3, 6.8, 8.1, 9.4, 10.8, 11.6];
+    const frames = ts.map((t, i) => ({ t: t, timestamp: '00:' + String(t).padStart(4, '0'), idx: i }));
+    const out = api.aiPickClipSupportFrames(frames, 6.8);
+    const ots = out.map(f => f.t);
+    ok('클립 보조 장면 6장 추출', out.length === 6, JSON.stringify(ots));
+    ok('충격 앵커(6.8초) 포함', ots.indexOf(6.8) >= 0, JSON.stringify(ots));
+    ok('충격 직전(≤6.0초) · 직후(≥7.1초) 포함', ots.some(t => t <= 6.0) && ots.some(t => t >= 7.1), JSON.stringify(ots));
+    ok('시간 오름차순 정렬 · 중복 없음', ots.every((t, i) => i === 0 || ots[i - 1] < t), JSON.stringify(ots));
+    ok('구간 전체(초기·마지막) 포함', ots.indexOf(0) >= 0 && ots.indexOf(11.6) >= 0, JSON.stringify(ots));
+    ok('프레임 ≤ 6이면 그대로 반환', api.aiPickClipSupportFrames(frames.slice(0, 4), 2.6).length === 4);
+  } catch (e) {
+    ok('클립 보조 장면 함수 추출', false, String(e && e.message || e));
+  }
+  // (d) 판독 모드 판별 헬퍼
+  try {
+    const modeCode = slice('function aiIsPartialReport(r) {', '// M-1 가드: 극단 단정(0:100 / 100:0) 안전 경고 문구');
+    const m = new Function(modeCode + '\nreturn { aiIsPartialReport: aiIsPartialReport, aiHasNumericRatio: aiHasNumericRatio, aiIsAbstainReport: aiIsAbstainReport };')();
+    const partialWithheld = { abstain: false, partialReading: true, faultRatioWithheld: true, ratioA: null, ratioB: null, faultA: null, faultB: null };
+    const partialNumeric = { abstain: false, partialReading: true, faultRatioWithheld: false, ratioA: 40, ratioB: 60, faultA: 40, faultB: 60 };
+    const abstainRep = { abstain: true, partialReading: false, faultRatioWithheld: true, ratioA: null, ratioB: null, faultA: null, faultB: null };
+    const normal = { abstain: false, partialReading: false, faultRatioWithheld: false, ratioA: 30, ratioB: 70, faultA: 30, faultB: 70 };
+    ok('부분 판독(비율 보류)은 abstain으로 분류되지 않는다', m.aiIsAbstainReport(partialWithheld) === false && m.aiIsPartialReport(partialWithheld) === true && m.aiHasNumericRatio(partialWithheld) === false);
+    ok('부분 판독(잠정 비율)은 abstain 아님 · 숫자 있음', m.aiIsAbstainReport(partialNumeric) === false && m.aiIsPartialReport(partialNumeric) === true && m.aiHasNumericRatio(partialNumeric) === true);
+    ok('판독 불가(abstain)는 abstain으로 분류', m.aiIsAbstainReport(abstainRep) === true && m.aiIsPartialReport(abstainRep) === false);
+    ok('정상 판독은 partial·abstain 모두 아님', m.aiIsAbstainReport(normal) === false && m.aiIsPartialReport(normal) === false && m.aiHasNumericRatio(normal) === true);
+  } catch (e) {
+    ok('판독 모드 헬퍼 추출', false, String(e && e.message || e));
+  }
+  // (e) 입력 정보 완성도 — 실제 입력에서 동적 계산
+  try {
+    const compCode = slice('/* ===== 입력 정보 완성도 · 판독 한계 안내', 'function aiSceneFactsHtml(r) {');
+    const c = new Function('const escHtml = s => String(s == null ? \'\' : s);\n' + compCode + '\nreturn { aiComputeInputCompleteness: aiComputeInputCompleteness, aiCompletenessHtml: aiCompletenessHtml, MSG: AI_COMPLETENESS_MSG };')();
+    const minimal = c.aiComputeInputCompleteness({
+      channels: [{ role: 'A', angle: '전방', isVideo: true, fileName: '32604.mp4', frames: [1, 2, 3] }],
+      photos: [], narrative: '', roadType: '', addr: '', landmark: '', memo: '', accidentTypeName: '', modCount: 0,
+      report: { partialReading: true, readingLimitations: ['블랙박스 액정 재촬영본', '야간 저조도'] }
+    });
+    ok('최소 입력 → "최소 입력 · 제한적 판독"', minimal.level === '최소 입력 · 제한적 판독' && minimal.levelClass === 'minimal', JSON.stringify({ l: minimal.level, m: minimal.missing }));
+    ok('제공된 자료에 A차량 전방 영상 1건 · 액정 재촬영본 표시', minimal.provided[0].indexOf('A차량(본인) 전방 영상 1건') >= 0 && minimal.provided[0].indexOf('액정 재촬영본') >= 0 && minimal.provided[0].indexOf('32604.mp4') >= 0, minimal.provided[0]);
+    ok('미입력 항목 동적 도출(B차량·사진·진술·도로·가감요소·원본)', ['B차량(상대방) 영상', '현장·파손 사진', '사고 상황·진술', '도로 유형·장소 정보', '가감요소(수정요소)', '원본 MP4/AVI 영상(재촬영본 대체)'].every(x => minimal.missing.indexOf(x) >= 0), JSON.stringify(minimal.missing));
+    ok('안내 문구 사용자 지정 원문', minimal.message === c.MSG && c.MSG.indexOf('현재 제출된 자료와 미입력 조건을 기준으로') >= 0 && c.MSG.indexOf('원본 MP4/AVI 영상과 도로 환경·진술·가감요소를 함께 입력해 주세요.') >= 0);
+    const full = c.aiComputeInputCompleteness({
+      channels: [{ role: 'A', angle: '전방', isVideo: true, fileName: 'a.mp4', frames: [1] }, { role: 'B', angle: '전방', isVideo: true, fileName: 'b.mp4', frames: [1] }, { role: 'W', angle: '전방', isVideo: true, fileName: 'c.mp4', frames: [1] }],
+      photos: [{ label: 'p1' }, { label: 'p2' }], narrative: '눈길 1차로 직진 중 2차로 택시가 급하게 진로변경을 하여 충돌했습니다.', roadType: '교차로', addr: '', landmark: '', memo: '', accidentTypeName: '동일 방향 진로변경 사고', modCount: 2,
+      report: { partialReading: false, summary: 'A차량 진로변경 vs B차량 직진' }
+    });
+    ok('충분 입력 → "충분" · 누락 없음 · 숨김', full.level === '충분' && full.missing.length === 0 && full.show === false, JSON.stringify({ l: full.level, m: full.missing }));
+    const boxHtml = c.aiCompletenessHtml(minimal);
+    ok('완성도 박스 HTML 렌더(제목·칩·제공·미입력·문구)', boxHtml.indexOf('입력 정보 완성도 · 판독 한계 안내') >= 0 && boxHtml.indexOf('입력 완성도: 최소 입력 · 제한적 판독') >= 0 && boxHtml.indexOf('제공된 자료') >= 0 && boxHtml.indexOf('미입력 항목') >= 0 && boxHtml.indexOf('현재 제출된 자료와 미입력 조건을 기준으로') >= 0);
+    ok('충분 입력 시 완성도 박스 숨김', c.aiCompletenessHtml(full) === '');
+  } catch (e) {
+    ok('완성도 함수 추출', false, String(e && e.message || e));
+  }
+  // (f) 야간 자동 감마(보수적 · hue 보존)
+  ok('자동 감마 설정(임계 48·감마 0.72)', html.indexOf('const AI_AUTO_GAMMA = { lumaThreshold: 48, gamma: 0.72 };') >= 0 && html.indexOf('aiMeanLuma(img.data) >= AI_AUTO_GAMMA.lumaThreshold') >= 0);
+  ok('보정 프레임에만 enhanced 표시', html.indexOf('enhanced: g.enhanced === true ? true : undefined') >= 0 && html.indexOf('ai-thumb-enh') >= 0);
 }
 
 const failed = results.filter(r => !r.pass);
